@@ -8,6 +8,21 @@
     "--repeats": {
       "summary": "Run each eval case this many times per candidate. A case passes only when every run passes, and its score is the mean.",
       "default": "1"
+    },
+    "--generate": "Let the model propose better instructions from the failed cases, then score each proposal on the plan's eval suites.",
+    "--rounds": {
+      "summary": "With `--generate`: how many rounds of proposals to run.",
+      "default": "3"
+    },
+    "--candidates-per-round": {
+      "summary": "With `--generate`: how many proposals to try in each round.",
+      "default": "2"
+    },
+    "--max-calls": "With `--generate`: stop after this many model calls.",
+    "--budget-usd": "With `--generate`: stop once the model calls have cost this many US dollars.",
+    "--seed": {
+      "summary": "With `--generate`: the seed for the run's random choices, a whole number.",
+      "default": "0"
     }
   }
 }

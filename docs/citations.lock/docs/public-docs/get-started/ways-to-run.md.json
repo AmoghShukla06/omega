@@ -8,9 +8,9 @@
       "packages/core/src/framework.ts:2982-3002": [{ "text": "* });", "sha": "1e06935a3268" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:82": [{ "text": "* Internal; use `HarnessHandle.defineAgentProcess(definition)` on the handle that", "sha": "32b17ce61520" }],
       "packages/core/src/harness-os/sdk/types.ts:284-289": [{ "text": "/**", "sha": "4d69d17c7587" }],
-      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:1782-1791": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
-      "packages/core/src/runtime.ts:2104-2115": [{ "text": "*", "sha": "b91144dfd763" }]
+      "packages/core/src/runtime.ts:1699-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1788-1797": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
+      "packages/core/src/runtime.ts:2110-2121": [{ "text": "*", "sha": "b91144dfd763" }]
     }
   }
 }

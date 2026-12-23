@@ -777,7 +777,7 @@
     },
     "docs/public-docs/deploy/self-hosting.md": {
       "untested-code/untested-command": {
-        "text: OMEGA_MODEL_BASE_URL=https://llm.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_API_KEY=\"<your key>\" \\": 1
+        "text: OMEGA_MODEL_BASE_URLS=https://llm-a.internal/v1,https://llm-b.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_API_KEY=\"<your key>\" \\": 1
       }
     },
     "docs/public-docs/get-started/coding-agents.md": {

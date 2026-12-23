@@ -10,8 +10,8 @@ Synopsis, subcommands, flags, examples and exit codes of `omega optimize`.
 ```text
 omega optimize
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
-  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N]
-      [--json]
+  omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N]
+      [--max-calls N] [--budget-usd N] [--seed N] [--json]
 ```
 
 See [Full CLI help](../cli.md#omega-optimize) for the full help screen.

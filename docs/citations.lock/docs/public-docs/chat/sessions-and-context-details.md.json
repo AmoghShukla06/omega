@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context-details.md": {
-      "packages/cli/src/chat-command.ts:532-542": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "bba8a2e8d29a" }],
-      "packages/cli/src/chat-command.ts:983-1011": [{ "text": "mcpDiagnostics,", "sha": "5717aaf113d4" }],
+      "packages/cli/src/chat-command.ts:1054-1082": [{ "text": "mcpDiagnostics,", "sha": "5717aaf113d4" }],
+      "packages/cli/src/chat-command.ts:561-571": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "bba8a2e8d29a" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:105-111": [{ "text": "", "sha": "4ae94a0c7ef3" }],
       "packages/cli/src/chat/project-init-surface.ts:153": [{ "text": "name: \"/init\",", "sha": "72baf403a7b5" }],
+      "packages/cli/src/chat/project-instructions.ts:106": [{ "text": "const trusted = input.trustAllowsFileInstructions === true;", "sha": "c328ac97257a" }],
       "packages/cli/src/chat/project-instructions.ts:16-17": [{ "text": "const MAX_SOURCE_CHARS = 8_000;", "sha": "55074673952d" }],
-      "packages/cli/src/chat/project-instructions.ts:95": [{ "text": "const trusted = input.trustAllowsFileInstructions === true;", "sha": "c328ac97257a" }],
-      "packages/cli/src/chat/tui/keybindings.ts:74-80": [{ "text": "},", "sha": "a122cda64ab8" }],
+      "packages/cli/src/chat/tui/keybindings.ts:75-81": [{ "text": "},", "sha": "a122cda64ab8" }],
       "packages/cli/src/instruction-files.ts:118-150": [{ "text": "function ruleBody(raw: Raw): { body: Raw; paths?: string[] } {", "sha": "88a95088e8ff" }],
       "packages/cli/src/instruction-files.ts:243-257": [{ "text": "// Instruction text comes only from .md, .mdc and .txt files outside dotenv files and the paths chat file tools deny", "sha": "1f4b528e4491" }],
       "packages/cli/src/instruction-files.ts:263": [{ "text": "if (!user && !options.trusted) return skip(\"not trusted\");", "sha": "6621bfce99b8" }],

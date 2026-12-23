@@ -93,7 +93,7 @@ The sandbox decides what the child can see. Unless you set `inheritEnv: true`, w
 
 <details><summary>Source</summary>
 
-The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:587-589`, `packages/core/src/sandbox.ts:936-939`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6727-6763`); `describeConfinement` (`packages/core/src/sandbox.ts:555-558`, `packages/core/src/sandbox.ts:687-702`).
+The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:714-716`, `packages/core/src/sandbox.ts:1066-1069`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6982-7018`); `describeConfinement` (`packages/core/src/sandbox.ts:682-685`, `packages/core/src/sandbox.ts:817-832`).
 
 </details>
 
@@ -248,7 +248,7 @@ How a session's status is derived (`packages/core/src/delegated-work.ts:5443-545
 > - `apply-recovery` does not retire the original delivery: it stays claimed, and `claim` skips it once its copy exists. Acknowledge the original yourself once the copy is handled, as this recipe does, so the mailbox records it as handled.
 > - The re-delivered copy's `createdAt` is the plan's `--at` time, not the time you applied it.
 > - `recovery-plan --sessions` needs saved sessions. With none in the store, it fails with `No interactive worker sessions found in … ; nothing to recover.` Save the session before the worker can die, for example after each turn.
-> - `omega help --internal` prints shorter `recovery-plan` usage lines than `omega workers --help`, and the `agent-mailbox` usage lines for `send`, `deliveries`, `claim`, `ack` and `close` omit `--store`, which all of them accept.
+> - `omega help --internal` prints shorter `recovery-plan` usage lines than `omega workers --help`, and shortens the `agent-mailbox` lines for `open`, `send`, `claim` and `ack` to `[options]`. `omega agent-mailbox --help` prints every flag, `--store` and `--caller` included.
 > - `createSubagentTools({ profiles })` gives an agent a `subagent_spawn` tool gated by approval (`on-risk`). With `profiles` set, a call without `profileId` is refused unless `allowInlineCommands` allows its `command`; with `allowInlineCommands: true`, or no profiles, it may name any `command`, so your approver must check it.
 
 <details><summary>Source</summary>

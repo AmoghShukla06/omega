@@ -5,6 +5,7 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import {
   formatDebugStatus,
+  formatDiagnosticPerfStatus,
   formatDoctorStatus,
   formatFrameworkStatus,
   formatHealthStatus,
@@ -16,9 +17,11 @@ import {
   type ChatStatusBackgroundTask,
   type ChatUsageStatusInput
 } from "./status-formatters.js";
+import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter, writeOut } from "./utils.js";
 import { buildDoctorReport, collectDoctorChecks, doctorBrowserProbe, formatDoctorCheckRows } from "../doctor/doctor-command.js";
+import { buildDiagnosticPerfReport } from "./local-diagnostics.js";
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
@@ -55,6 +58,8 @@ export interface ChatHealthSlashCommandInput {
   readonly getCost: () => ChatUsageStatusInput["cost"];
   readonly getSentinel: () => ChatUsageStatusInput["sentinel"];
   readonly getBackgroundTasks: () => readonly ChatStatusBackgroundTask[];
+  readonly getProviderUsageStatus?: () => ChatUsageStatusInput["providerUsage"];
+  readonly getGatewayMonthlyQuota?: () => GatewayMonthlyQuota | undefined;
   /** Local society lane counts for the `/framework` society line. Absent ⇒ the line is unchanged. */
   readonly getSocietyLanes?: () => SocietyLaneTreeSummary | undefined;
   readonly getMemoryStore: () => string;
@@ -90,6 +95,8 @@ export function createHealthSlashCommands<Ctx>(
         writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
         return;
       }
+      const providerUsage = input.getProviderUsageStatus?.();
+      const monthlyQuota = input.getGatewayMonthlyQuota?.();
       writeOut(input.io, formatUsageStatus({
         json: parsed.json,
         turn: input.getTurn(),
@@ -97,6 +104,8 @@ export function createHealthSlashCommands<Ctx>(
         cost: input.getCost(),
         sentinel: input.getSentinel(),
         backgroundTasks: input.getBackgroundTasks(),
+        ...(providerUsage === undefined ? {} : { providerUsage }),
+        ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
         health: await input.buildHealthSnapshot()
       }));
     }
@@ -180,9 +189,14 @@ export function createHealthSlashCommands<Ctx>(
       match: (line) => statusCommandTokenMatches(line, "/doctor"),
       source: "builtin",
       run: async (line) => {
-        const parsed = parseJsonOnlyStatusArgs(line, input.json, "/doctor");
+        const doctor = splitDoctorPerf(line);
+        const parsed = parseJsonOnlyStatusArgs(doctor.line, input.json, "/doctor");
         if (!parsed.ok) {
           writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
+          return;
+        }
+        if (doctor.perf) {
+          writeOut(input.io, formatDiagnosticPerfStatus(buildDiagnosticPerfReport(input.workspaceRoot, input.sessionId, input.io.env ?? process.env), parsed.json));
           return;
         }
         const shellReadinessFailure = input.getShellReadinessFailure?.();
@@ -278,6 +292,14 @@ function mergeDoctorReportIntoReceipt(
 function statusCommandTokenMatches(line: string, name: string, aliases: readonly string[] = []): boolean {
   const token = slashToken(line);
   return [name, ...aliases].some((candidate) => candidate.toLowerCase() === token);
+}
+
+/** `/doctor perf [--json]` selects the local timing receipt; the rest of the line parses like `/doctor`. */
+function splitDoctorPerf(line: string): { readonly line: string; readonly perf: boolean } {
+  const [command = "", ...args] = line.trim().split(/\s+/);
+  const index = args.indexOf("perf");
+  if (index === -1) return { line, perf: false };
+  return { line: [command, ...args.filter((_, i) => i !== index)].join(" "), perf: true };
 }
 
 function parseJsonOnlyStatusArgs(

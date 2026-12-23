@@ -6,10 +6,11 @@
  *
  * A project overlay's providers count only in a folder the person trusted (`/trust`, or
  * `omega permissions trust-directory`): a cloned repository must not be able to send a key to a host it picked.
- * A stored credential is used only when its account belongs to the provider that names it, so an overlay cannot
- * borrow another vendor's key for its own base URL.
+ * They also use only the project's own key sources, and only as the person confirmed them
+ * (project-provider-boundary.ts). A stored credential is used only when its account belongs to the provider that names
+ * it, so an overlay cannot borrow another vendor's key for its own base URL.
  */
-import type { CustomProviderDef } from "../chat/custom-providers/types.js";
+import type { CustomProviderCapabilities, CustomProviderDef } from "../chat/custom-providers/types.js";
 import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import type { ModelLimits } from "@omega/core";
@@ -19,7 +20,32 @@ import {
   overlayModelsForVendor,
   type MergedModelRegistry,
   type MergedOverlayProvider,
+  type OverlayCapabilities,
 } from "./model-registry-overlay.js";
+import {
+  isProjectProviderConfirmed,
+  PROJECT_PROVIDER_UNCONFIRMED,
+  projectProviderConflict,
+  projectProviderDigest,
+} from "./project-provider-boundary.js";
+
+/** Why no request may go to an overlay provider, or undefined when one may. Everything that sends to one asks this. */
+export function overlayProviderRefusal(
+  provider: MergedOverlayProvider,
+  registry: MergedModelRegistry,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (provider.layer !== "project") return undefined;
+  if (!directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env }))
+    return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
+  const digest = projectProviderDigest(provider.id, provider);
+  const why =
+    projectProviderConflict(provider.id, provider, registry, env) ??
+    (isProjectProviderConfirmed(registry.projectRoot, provider.id, digest, env)
+      ? undefined
+      : PROJECT_PROVIDER_UNCONFIRMED);
+  return why !== undefined ? `defined in this project's .omega/models.json: ${why}` : undefined;
+}
 
 /** Why an overlay provider is not offered, or undefined when it is. */
 export function overlayProviderInactiveReason(
@@ -27,12 +53,8 @@ export function overlayProviderInactiveReason(
   registry: MergedModelRegistry,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  if (
-    provider.layer === "project" &&
-    !directoryTrustAllowsRelaxations({ workspaceRoot: registry.projectRoot, env })
-  ) {
-    return "defined in this project's .omega/models.json, and this folder is not trusted (/trust)";
-  }
+  const refusal = overlayProviderRefusal(provider, registry, env);
+  if (refusal !== undefined) return refusal;
   if (
     provider.defaultModel === undefined &&
     overlayModelsForVendor(provider.id, registry).length === 0
@@ -40,6 +62,54 @@ export function overlayProviderInactiveReason(
     return `no models yet (omega models add <id> --provider ${provider.id}, or omega providers discover ${provider.id})`;
   }
   return undefined;
+}
+
+/** Why `--backend <id>` names a models.json provider that is not in use; undefined when it names none, or one in use. */
+export function overlayBackendUnavailable(
+  id: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const registry = loadModelRegistry({ env });
+  const wanted = id.trim().toLowerCase();
+  const provider = registry.providers.find((entry) => entry.id === wanted);
+  const reason =
+    provider !== undefined ? overlayProviderInactiveReason(provider, registry, env) : undefined;
+  return reason !== undefined ? `provider ${wanted} is not in use: ${reason}` : undefined;
+}
+
+/** A provider of the project's models.json that only waits for the person: the folder is not trusted, or it is not confirmed. */
+export interface WaitingOverlayProvider {
+  readonly id: string;
+  readonly defaultModel: string;
+}
+
+/** The project's providers a yes at `/trust` would put in use. One that may never be used is not among them. */
+export function waitingOverlayProviders(
+  env: NodeJS.ProcessEnv = process.env,
+): readonly WaitingOverlayProvider[] {
+  const registry = loadModelRegistry({ env });
+  return registry.providers
+    .filter(
+      (provider) =>
+        overlayProviderRefusal(provider, registry, env) !== undefined &&
+        projectProviderConflict(provider.id, provider, registry, env) === undefined,
+    )
+    .map(({ id, defaultModel }) => ({
+      id,
+      defaultModel: defaultModel ?? overlayModelsForVendor(id, registry)[0]?.id ?? "",
+    }));
+}
+
+function customProviderCapabilities(value: OverlayCapabilities | undefined): CustomProviderCapabilities | undefined {
+  if (value === undefined) return undefined;
+  const out: CustomProviderCapabilities = {
+    ...(value.temperature !== undefined ? { temperature: value.temperature } : {}),
+    ...(value.tokenParameter !== undefined ? { tokenParameter: value.tokenParameter } : {}),
+    ...(value.toolChoice !== undefined ? { toolChoice: value.toolChoice } : {}),
+    ...(value.strictTools !== undefined ? { strictTools: value.strictTools } : {}),
+    ...(value.reasoningField !== undefined ? { reasoningField: value.reasoningField } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** The overlay's usable providers, as custom provider definitions. */
@@ -54,6 +124,7 @@ export function overlayCustomProviders(
     const defaultModel = provider.defaultModel ?? models[0];
     if (defaultModel === undefined) continue;
     const auth = provider.auth;
+    const capabilities = customProviderCapabilities(provider.capabilities);
     out.push({
       id: provider.id,
       label: provider.label ?? provider.id,
@@ -65,6 +136,7 @@ export function overlayCustomProviders(
       ...(auth !== undefined && "credential" in auth ? { credentialRef: auth.credential } : {}),
       ...(auth === undefined || "none" in auth ? { keyless: true as const } : {}),
       ...(provider.headers !== undefined ? { headers: provider.headers } : {}),
+      ...(capabilities !== undefined ? { capabilities } : {}),
       source: "models.json",
     });
   }
@@ -136,7 +208,7 @@ export function overlayModelRoute(
   provider: string,
   model: string,
   registry: MergedModelRegistry = loadModelRegistry(),
-): { readonly limits?: ModelLimits; readonly reasoningEffort?: string } | undefined {
+): { readonly limits?: ModelLimits; readonly reasoningEffort?: string; readonly capabilities?: CustomProviderCapabilities | undefined } | undefined {
   const entry = findOverlayModel(model, provider, registry);
   if (entry === undefined || entry.provider.toLowerCase() !== provider.toLowerCase())
     return undefined;
@@ -152,6 +224,9 @@ export function overlayModelRoute(
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
     ...(entry.defaultEffort !== undefined && entry.defaultEffort !== "none"
       ? { reasoningEffort: entry.defaultEffort }
+      : {}),
+    ...(customProviderCapabilities(entry.capabilities) !== undefined
+      ? { capabilities: customProviderCapabilities(entry.capabilities) }
       : {}),
   };
 }

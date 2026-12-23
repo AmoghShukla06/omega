@@ -336,6 +336,43 @@ describe("@omega/browser-tools-provider", () => {
     ]);
   });
 
+  it("attaches adapter timing with a useful slowest phase", async () => {
+    const provider = {
+      async open() {
+        return result("open", "Opened");
+      },
+      async click() {
+        return result("click", "Clicked");
+      },
+      async type() {
+        return result("type", "Typed");
+      },
+      async snapshot() {
+        return result("snapshot", "Visible");
+      },
+    };
+    const registry = createBrowserToolsForProvider(provider).reduce((current, tool) => current.register(tool), new ToolRegistry());
+
+    const opened = await registry.execute("browser_open", { url: "http://fixture.test" }, toolContext());
+    const snapshot = await registry.execute("browser_snapshot", {}, toolContext());
+
+    expect(opened.content).toMatchObject({
+      timing: {
+        durationMs: expect.any(Number),
+        slowestPhase: "navigation",
+        slowestPhaseMs: expect.any(Number),
+        phases: { navigation: expect.any(Number) },
+      },
+    });
+    expect(snapshot.content).toMatchObject({
+      timing: {
+        durationMs: expect.any(Number),
+        slowestPhase: "snapshot",
+        phases: { snapshot: expect.any(Number) },
+      },
+    });
+  });
+
   it("delivers browser screenshots as model media without duplicating base64 in text content", async () => {
     const provider = {
       async open() { return result("open", "Opened"); },
@@ -915,6 +952,20 @@ describe("@omega/browser-tools-provider", () => {
         url: "data:text/html,<title>Report</title><p>Quarterly revenue was 12.4 million.</p>",
       });
       expect(ordinary.challengeNotice).toBeUndefined();
+    } finally {
+      await provider.close();
+    }
+  });
+
+  it.runIf(process.env.OMEGA_BROWSER_TOOLS_REAL === "1")("rejects a common cookie wall only when dismissConsent is opted in", async () => {
+    const provider = createOmegaPlaywrightBrowserToolsProvider({ screenshot: false });
+    try {
+      const result = await provider.open({
+        url: "data:text/html,<title>Consent</title><div role=dialog>Cookie settings<button id=reject onclick=\"this.parentElement.remove()\">Reject non-essential</button></div><main>Article body</main>",
+        dismissConsent: true,
+      });
+      expect(result.textPreview).toContain("Article body");
+      expect(result.textPreview).not.toContain("Cookie settings");
     } finally {
       await provider.close();
     }

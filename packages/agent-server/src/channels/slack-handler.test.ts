@@ -20,6 +20,8 @@ const secret = () => randomBytes(32).toString("hex");
 const config = (extra: Partial<SlackChannelHandlerOptions["config"]> = {}): SlackChannelHandlerOptions["config"] => ({
   deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one", "U-two"],
+  // Most tests exercise delivery rather than mention policy; production defaults to mention-required when this is omitted.
+  requireMention: false,
   // Working indicators have their own tests at the end; every other test keeps the Slack traffic to the replies.
   indicators: false, ...extra
 });
@@ -163,6 +165,29 @@ describe("createSlackChannelHandler", () => {
     expect(f.slack.posts).toHaveLength(1);
     expect(f.slack.posts[0]).toMatchObject({ method: "chat.postMessage", authorization: `Bearer ${f.keys.bot}`,
       body: { channel: "C-fixture", text: "Hello, Ada", thread_ts: "1700000000.001" } });
+  });
+
+  it("requires a mention in channels by default but never in DMs", async () => {
+    const f = await fixture({ configExtra: { requireMention: undefined, allowDirectMessages: true } });
+    expect((await f.send(eventBody("Ev-plain"))).status).toBe(200);
+    expect((await f.send(eventBody("Ev-mention", { type: "app_mention", text: "<@U-bot> Ada", ts: "1700000000.002" }))).status).toBe(200);
+    expect((await f.send(eventBody("Ev-dm", { channel: "D-fixture", channel_type: "im", text: "Ada", ts: "1700000000.003" }))).status).toBe(200);
+    await f.handler.settled();
+    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["Ada", "Ada"]);
+    const strictDm = await fixture({ configExtra: { requireMention: true, allowDirectMessages: true } });
+    expect((await strictDm.send(eventBody("Ev-strict-dm", { channel: "D-fixture", channel_type: "im", text: "Ada" }))).status).toBe(200);
+    await strictDm.handler.settled();
+    expect(strictDm.up.calls).toEqual([]);
+  });
+
+  it("threadMentionOnly activates a thread after one mention and leaves other channel messages ignored", async () => {
+    const f = await fixture({ configExtra: { requireMention: true, threadMentionOnly: true } });
+    await f.send(eventBody("Ev-start", { type: "app_mention", text: "<@U-bot> start", ts: "1700000000.001" }));
+    await f.handler.settled();
+    await f.send(eventBody("Ev-follow-up", { text: "follow up", ts: "1700000000.002", thread_ts: "1700000000.001" }));
+    await f.send(eventBody("Ev-noise", { text: "unmentioned channel message", ts: "1700000000.003" }));
+    await f.handler.settled();
+    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["start", "follow up"]);
   });
 
   it("a reply whose progress record fails still sends every chunk and reports it once", async () => {
@@ -559,6 +584,10 @@ describe("createSlackChannelHandler", () => {
       .toThrow("Slack channel operation failed");
     expect(() => createSlackChannelHandler({ config: config({ directMessages: "loud" as "flat" }), secrets, upstream: fakeUpstream().upstream }))
       .toThrow("Slack channel operation failed");
+    for (const field of ["requireMention", "threadMentionOnly"]) {
+      expect(() => createSlackChannelHandler({ config: config({ [field]: "yes" } as never), secrets, upstream: fakeUpstream().upstream }))
+        .toThrow("Slack channel operation failed");
+    }
   });
 });
 

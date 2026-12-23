@@ -18,10 +18,18 @@ import type {
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
   readonly columns?: number;
+};
+
+export type ChatProfileSource = "project" | "environment" | "saved" | "default";
+
+export interface ChatProfileSelection {
+  readonly name: string;
+  readonly source: ChatProfileSource;
 };
 
 export interface ChatCommandIo {
@@ -45,6 +53,8 @@ export interface ChatCommandIo {
   readonly stdinIsTty?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
+  /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
+  readonly profile?: ChatProfileSelection;
   readonly fetch?: typeof fetch;
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;
@@ -103,9 +113,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
-   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped).
+   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** A gate refusal to display instead of the reviewable body, with no approval option. */
@@ -249,14 +260,25 @@ export interface ChatSentinelRecord {
 
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
+  /** The human or automation identity that triggered this turn, when the launch supplied one. */
+  readonly initiator?: ChatInitiator;
   readonly turn: number;
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  readonly completionFileCheck?: {
+    readonly protocol: "omega-chat-completion-file-check/v1";
+    readonly written: readonly string[];
+    readonly missing: readonly string[];
+    readonly unchecked: readonly string[];
+    readonly notice?: string;
+  };
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
+  /** Cumulative request ledger, split between the lead model and Omega side work. */
+  readonly sessionUsage?: import("./turn-cost.js").ChatSessionUsageBreakdown;
   readonly interrupted?: boolean;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
@@ -283,5 +305,7 @@ export interface ChatTurnRecord {
 export interface ChatEditDelta {
   readonly path: string;
   readonly before: string | null;
-  readonly after: string;
+  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
+  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
+  readonly beforeUnknown?: true;
 }

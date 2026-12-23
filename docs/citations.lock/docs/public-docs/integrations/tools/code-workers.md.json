@@ -20,7 +20,7 @@
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:113-121": [{ "text": "// The redaction values the kit's no_forbidden_substrings gate checks at the end. A manifest that carries one", "sha": "2254989a804a" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:370": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:44-61": [{ "text": "/**", "sha": "300e2d0941c1" }],
-      "packages/cli/src/delegated-work-mailbox-run-command.ts:335": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }, { "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
+      "packages/cli/src/delegated-work-mailbox-run-command.ts:337": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }, { "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
       "packages/cli/src/delegated-work-run-command.ts:431": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }, { "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
       "packages/cli/src/shell-confinement-flag.ts:20-29": [{ "text": "export function resolveSurfaceShellConfinement(", "sha": "b1296a8d4618" }],
       "packages/cli/src/subagent-env-policy.ts:23-39": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }, { "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }],
@@ -41,9 +41,9 @@
       "packages/core/src/delegated-worker-adapters.ts:152-185": [{ "text": "export function createDelegatedWorkerAdapterSubagentProfile(", "sha": "f4611c4c181e" }],
       "packages/core/src/delegated-worker-adapters.ts:188-201": [{ "text": "export function delegatedWorkerAdapterEnvironment(", "sha": "81965d91fcfd" }],
       "packages/core/src/delegated-worker-adapters.ts:329-338": [{ "text": "function taskArgs(", "sha": "3b7f05d995c1" }],
-      "packages/core/src/sandbox.ts:555-558": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }, { "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
-      "packages/core/src/sandbox.ts:6888-6896": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
-      "packages/core/src/sandbox.ts:936-939": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
+      "packages/core/src/sandbox.ts:1066-1069": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
+      "packages/core/src/sandbox.ts:682-685": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }, { "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
+      "packages/core/src/sandbox.ts:7146-7154": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
       "packages/core/src/subagents.ts:1024-1101": [{ "text": "", "sha": "8e088f2f9cf7" }]
     }
   }

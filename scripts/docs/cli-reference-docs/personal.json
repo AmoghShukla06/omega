@@ -22,6 +22,9 @@
       "--label": "The service label the artifact was generated with, when it is not the one derived from `--platform` and `--name`.",
       "--service-dir": "The directory that holds the artifact, when it is not the platform's usual service directory.",
       "--activate": "Unload or disable the service before removing its artifact."
+    },
+    "health": {
+      "--fail-on-degraded": "Exit 1 when the process is degraded, not only when it is unhealthy."
     }
   }
 }

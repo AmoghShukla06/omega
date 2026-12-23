@@ -37,6 +37,16 @@ function notSettled(status: string): StudioProtocolError {
   });
 }
 
+/** The task id belongs to several live societies of the run: refused before any of them acted. */
+function sharedTask(taskId: string, societies: readonly string[]): StudioProtocolError {
+  return new StudioProtocolError(
+    "run_not_steerable",
+    `Task ${JSON.stringify(taskId)} belongs to ${societies.length} running societies of this run, so nothing was done. Send the action again with "society" set to one of: ${societies.join(", ")}.`,
+    409,
+    { taskId, societies: [...societies] },
+  );
+}
+
 /**
  * Under omega dev the one caller is `local`. Under serve the caller is the authenticated user and the proxy's actor;
  * `local` there is only the fallback for a missing or malformed actor header, so it never names an approver.
@@ -88,17 +98,20 @@ async function controlSociety(context: StudioRouteContext, target: ControlTarget
     action: request.action,
     ...(target.taskId === undefined ? {} : { taskId: target.taskId }),
     ...(request.note === undefined ? {} : { note: request.note }),
+    ...(request.society === undefined ? {} : { society: request.society }),
   } as const;
   const outcome =
     context.state.dev?.societyControl === undefined
       ? await controlStudioSociety(controlRequest)
       : await context.state.dev.societyControl(controlRequest);
+  if (outcome.status === "ambiguous") throw sharedTask(target.taskId ?? "", outcome.societies);
   const receipt = await appendControlReceipt(
     context,
     actor,
     target,
     request.action,
     request.note,
+    request.society,
     outcome,
   );
   const answer: StudioSocietyControlResult = {
@@ -117,6 +130,7 @@ async function appendControlReceipt(
   target: ControlTarget,
   action: StudioSocietyControlAction,
   note: string | undefined,
+  society: string | undefined,
   outcome: StudioSocietyControlResult,
 ): Promise<string> {
   const runId = decodePathSegment(context.params.runId ?? "", "run id");
@@ -125,6 +139,7 @@ async function appendControlReceipt(
     action,
     status: outcome.status,
     ...(target.taskId === undefined ? {} : { taskId: target.taskId }),
+    ...(society === undefined ? {} : { society }),
     ...(note === undefined
       ? {}
       : {

@@ -71,7 +71,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1287` and `packages/core/src/models.ts:1410`, the Responses API `packages/core/src/models.ts:2654` and `packages/core/src/models.ts:2676`, Anthropic `packages/core/src/models.ts:4969`.
+Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1307` and `packages/core/src/models.ts:1431`, the Responses API `packages/core/src/models.ts:2694` and `packages/core/src/models.ts:2716`, Anthropic `packages/core/src/models.ts:5013`.
 
 </details>
 
@@ -108,7 +108,7 @@ Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gp
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7163-7165`, `packages/core/src/models.ts:7228-7244`).
+`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7208-7210`, `packages/core/src/models.ts:7273-7289`).
 
 </details>
 
@@ -136,7 +136,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{
 
 <details><summary>Source</summary>
 
-Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2050-2065`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5014-5021`).
+Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2055-2070`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5050-5057`).
 
 </details>
 
@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2993-2995`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7110-7141`, `packages/core/src/models.ts:7144-7147`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:262-263`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2993-2995`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7155-7186`, `packages/core/src/models.ts:7189-7192`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:81`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:262-263`).
 
 </details>
 
@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:303`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:78-329`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7019-7031`, `packages/core/src/models.ts:7171`).
+The default idle limit is `packages/core/src/models.ts:303`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:78-329`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7064-7076`, `packages/core/src/models.ts:7216`).
 
 </details>
 
@@ -315,7 +315,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7187`, `packages/core/src/models.ts:7222`, `packages/core/src/models.ts:7222`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1158`, `packages/core/src/models.ts:2427`, `packages/core/src/models.ts:4604`).
+`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7232`, `packages/core/src/models.ts:7267`, `packages/core/src/models.ts:7267`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1177`, `packages/core/src/models.ts:2467`, `packages/core/src/models.ts:4648`).
 
 </details>
 

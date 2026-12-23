@@ -23,7 +23,15 @@ vi.mock("node:fs", async (importOriginal) => {
     reads.stats.push(String(file));
     return (actual.statSync as (...args: unknown[]) => unknown)(file, ...rest);
   }) as typeof actual.statSync;
-  return { ...actual, readFileSync, statSync, default: { ...actual, readFileSync, statSync } };
+  const lstatSync = ((file: Parameters<typeof actual.lstatSync>[0], ...rest: unknown[]) => {
+    reads.stats.push(String(file));
+    return (actual.lstatSync as (...args: unknown[]) => unknown)(file, ...rest);
+  }) as typeof actual.lstatSync;
+  const openSync = ((file: Parameters<typeof actual.openSync>[0], ...rest: unknown[]) => {
+    reads.paths.push(String(file));
+    return (actual.openSync as (...args: unknown[]) => unknown)(file, ...rest);
+  }) as typeof actual.openSync;
+  return { ...actual, readFileSync, statSync, lstatSync, openSync, default: { ...actual, readFileSync, statSync, lstatSync, openSync } };
 });
 
 const STORED_KEY = "3f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8b";

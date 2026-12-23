@@ -137,6 +137,13 @@ describe("crash scrubbing of local paths", () => {
     );
   });
 
+  it("removes a path that follows a name and a dot, or other punctuation", () => {
+    for (const lead of ["$.tools.", "$.", "root=", "a,", "a;", "[", "{", "`", "|"]) {
+      const out = scrubCrashText(`bad ${lead}/srv/acme/notes.md`, { homeDir: "/home/alice" });
+      expect(out).toBe(`bad ${lead}<path>`);
+    }
+  });
+
   it("leaves text that is not a path alone", () => {
     for (const text of [
       "Expected ',' or ']' after array element in JSON at position 7583 (line 304 column 1)",
@@ -146,6 +153,8 @@ describe("crash scrubbing of local paths", () => {
       "Model provider gemini-2.5-flash failed: 404",
       "bad escape \\\\u0000 in JSON and pattern /\\\\d+/",
       "google:gemini-3.5-flash at 12:30 on drive C: today",
+      "Cannot find module './dist/chunks/a.js' or ../dist/chunks/b.js",
+      "one of and/or/else, <repo>/node_modules/a/b.js",
     ]) {
       expect(scrubCrashText(text, { homeDir: "/home/alice" })).toBe(text);
     }

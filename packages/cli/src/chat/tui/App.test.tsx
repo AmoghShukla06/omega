@@ -479,7 +479,13 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\x10"); // Ctrl-P opens the command palette.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("search commands"));
     stdin.write("review");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/review"));
+    // Wait for the palette's own search line and selected row: the header shows the folder, and in a checkout
+    // such as ~/work/review-x it contains "/review" before the search has been applied.
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("⌘ review");
+      expect(frame).toContain("▸ /review ");
+    });
     stdin.write("\r");
 
     await vi.waitFor(() => {
@@ -2108,7 +2114,7 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN"));
     stdin.write("sk-supersecret-123"); // typed into the masked field
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•")); // masked, not the raw chars
     expect(lastFrame() ?? "").not.toContain("sk-supersecret-123"); // never echoed while typing
@@ -2834,7 +2840,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
           trustCeremony={ceremony} workspaceRoot={ws} env={env} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-      expect(lastFrame() ?? "").toMatch(/prompt injection/i); // threat model named
+      expect(lastFrame() ?? "").toMatch(/Only trust folders you know/i); // the risk is named
       expect(DIRECTORY_TRUST_TRUSTED_NOTE).toMatch(/Directory trusted/); // copy contract
       // A bare letter is the user talking, never a decision (`consent-gesture.ts`). TUI-B08 (X16): the card
       // opens on "trust this directory" and ONE Enter answers it — for this session only. SAVING it is the

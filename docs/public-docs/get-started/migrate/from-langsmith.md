@@ -334,9 +334,7 @@ Omega: **Available** — use `omega_client.connect(url, token)` with the same th
 
 | LangSmith | Omega |
 | --- | --- |
-| Client SDK (Python and JS) | The Python runtime client is distributed as source in `sdks/python/omega_client`. |
-
-Limit: The Python client is not a published package.
+| Client SDK (Python and JS) | Install the Python runtime client with `pip install omega-client`. |
 
 Read: [Connect from Python](../../deploy/connect-from-python.md).
 

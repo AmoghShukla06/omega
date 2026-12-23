@@ -4,6 +4,7 @@ import {
   resolveDurableTaskSchedulesPath,
   resolveScheduleDaemonHeartbeatPath
 } from "./schedule-daemon.js";
+import { resolveSessionHandoffStorePath } from "./chat/session-handoff.js";
 
 export type PersonalServicePlatform = "launchd" | "systemd" | "windows-task";
 
@@ -15,6 +16,7 @@ export type PersonalServicePlatform = "launchd" | "systemd" | "windows-task";
 export interface PersonalServiceSchedulePlan {
   readonly scheduledTaskStorePath: string;
   readonly durableTaskSchedulesPath: string;
+  readonly handoffStorePath: string;
   readonly heartbeatPath: string;
 }
 
@@ -64,6 +66,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   const scheduleDaemon: PersonalServiceSchedulePlan = {
     scheduledTaskStorePath: resolveScheduledTaskStorePath(workingDirectory),
     durableTaskSchedulesPath: resolveDurableTaskSchedulesPath(workingDirectory),
+    handoffStorePath: resolveSessionHandoffStorePath(workingDirectory),
     heartbeatPath: resolveScheduleDaemonHeartbeatPath(workingDirectory)
   };
   const paths = servicePaths(platform, {
@@ -181,7 +184,7 @@ export function formatPersonalServicePlan(plan: PersonalServicePlan): string {
     plan.errorLogPath ? `  stderr: ${plan.errorLogPath}` : undefined,
     plan.activateCommands.length ? `  activate: ${plan.activateCommands.map((command) => shellPreview([command.command, ...command.args])).join(" && ")}` : undefined,
     plan.deactivateCommands.length ? `  deactivate: ${plan.deactivateCommands.map((command) => shellPreview([command.command, ...command.args])).join(" && ")}` : undefined,
-    `  schedule daemon: drains ${plan.scheduleDaemon.scheduledTaskStorePath} + durable-task due-run (${plan.scheduleDaemon.durableTaskSchedulesPath})`,
+    `  schedule daemon: drains ${plan.scheduleDaemon.scheduledTaskStorePath} + durable-task due-run (${plan.scheduleDaemon.durableTaskSchedulesPath}) + hosted handoffs (${plan.scheduleDaemon.handoffStorePath})`,
     `  schedule heartbeat: ${plan.scheduleDaemon.heartbeatPath}`
   ].filter((line): line is string => line !== undefined).join("\n");
 }

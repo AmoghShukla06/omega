@@ -18,6 +18,7 @@ import {
   type StudioSocietyEntryDefinition,
   type StudioSocietyFrame,
 } from "@omega/studio-protocol";
+import { listReceipts } from "@omega/studio-protocol/client";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { societyEntryKind } from "./kind.js";
@@ -70,7 +71,7 @@ function gatedMembers() {
             { once: true },
           );
         });
-        steers.push(...(input.context.takeSteers?.(2) ?? []));
+        steers.push(...(input.context.takeSteers?.(2) ?? []).map((note) => `${key}: ${note}`));
         ended.push(key);
         return `${key} done`;
       },
@@ -129,11 +130,11 @@ async function startRun(run: StudioSocietyEntryDefinition["run"]) {
       },
     })
     .done.catch(() => undefined);
-  /** The member as the Society screen's board has it now. */
-  const member = (id: string): SocietyBoardMember | undefined => {
+  /** The member as the Society screen's board has it now: of the one society, or of the one a caller names. */
+  const member = (id: string, society?: string): SocietyBoardMember | undefined => {
     const board = new SocietyBoardModel({ watchdogClock: "events" });
     for (const frame of frames) {
-      if (frame.type !== "event") continue;
+      if (frame.type !== "event" || (society !== undefined && frame.society !== society)) continue;
       board.apply({
         protocol: SOCIETY_BOARD_EVENT_PROTOCOL,
         runId: frame.runId,
@@ -146,11 +147,18 @@ async function startRun(run: StudioSocietyEntryDefinition["run"]) {
     }
     return board.members.get(id);
   };
-  const controls = (): unknown[] =>
+  const controls = (society?: string): unknown[] =>
     frames.flatMap((frame) =>
-      frame.type === "event" && frame.kind === "agent.control" ? [frame.metadata?.action] : [],
+      frame.type === "event" &&
+      frame.kind === "agent.control" &&
+      (society === undefined || frame.society === society)
+        ? [frame.metadata?.action]
+        : [],
     );
-  return { client, runId, member, controls };
+  /** The society whose root goal is `goal`, as its frames name it. */
+  const societyOf = (goal: string): string | undefined =>
+    frames.find((frame) => frame.type === "start" && frame.goal === goal)?.society;
+  return { client, runId, member, controls, societyOf };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -312,5 +320,163 @@ describe("Studio society controls through the real route", () => {
       status: "delivered",
     });
     await vi.waitFor(() => expect(members.ended).toEqual(["a/first", "b/first", "b/second"]), WAIT);
+  }, 30_000);
+});
+
+describe("Studio society controls when two societies of a run declare one id", () => {
+  type Side = "left" | "right";
+  const other = (side: Side): Side => (side === "left" ? "right" : "left");
+
+  /** Two societies at once with one declared id and the same candidates; each has one member with two parts to do. */
+  async function startPair() {
+    const members = gatedMembers();
+    const run = await startRun(async (_input, { runSociety }) => {
+      const [first] = await Promise.all(
+        (["left", "right"] as const).map((side) =>
+          runSociety(
+            {
+              goal: `Do ${side}`,
+              successCriteria: ["done"],
+              budget: { steps: 3, depthRemaining: 0 },
+              authorityScope: ["inspect"],
+            },
+            CANDIDATES,
+            { societyId: "same" },
+            members.options(side, "researcher"),
+          ),
+        ),
+      );
+      return first!;
+    });
+    const society = (side: Side): string => run.societyOf(`Do ${side}`)!;
+    const on = (side: Side) => run.member("researcher", society(side));
+    await vi.waitFor(() => {
+      for (const side of ["left", "right"] as const)
+        expect(on(side)?.taskId).toEqual(expect.any(String));
+      expect([...members.started].sort()).toEqual(["left/first", "right/first"]);
+    }, WAIT);
+    const taskId = on("left")!.taskId!;
+    // The shared id is what these tests are about: without it they would prove nothing.
+    expect(on("right")!.taskId).toBe(taskId);
+    expect(society("left")).not.toBe(society("right"));
+    const send = (action: "pause" | "resume" | "stop" | "steer", side?: Side) =>
+      run.client.societyMemberControl(run.runId, taskId, {
+        action,
+        ...(action === "steer" ? { note: "Read the tests first." } : {}),
+        ...(side === undefined ? {} : { society: society(side) }),
+      });
+    const settled = () =>
+      vi.waitFor(
+        async () => expect((await run.client.getRun(run.runId)).status).not.toBe("running"),
+        WAIT,
+      );
+    const receipts = async () =>
+      (await listReceipts(run.client, { runId: run.runId })).receipts.filter(
+        (receipt) => receipt.action === "society.control",
+      );
+    const refused = (action: "pause" | "resume" | "stop" | "steer") =>
+      expect(send(action)).rejects.toMatchObject({
+        status: 409,
+        code: "run_not_steerable",
+        message: expect.stringContaining("belongs to 2 running societies"),
+        details: { taskId, societies: [society("left"), society("right")] },
+      });
+    return { ...run, members, society, taskId, send, settled, receipts, refused };
+  }
+  const ALL = ["left/first", "left/second", "right/first", "right/second"];
+
+  it.each(["pause", "resume", "stop", "steer"] as const)(
+    "refuses a %s that names no society, and changes neither one",
+    async (action) => {
+      const { members, controls, refused, receipts, settled } = await startPair();
+      await refused(action);
+      expect(await receipts()).toEqual([]);
+      for (const key of ALL) members.finish(key);
+      await settled();
+      expect([...members.ended].sort()).toEqual(ALL);
+      expect(members.steers).toEqual([]);
+      expect(controls()).toEqual([]);
+    },
+    30_000,
+  );
+
+  it.each(["left", "right"] as const)(
+    "Stop stops the %s society's member only",
+    async (side) => {
+      const { members, controls, society, send, settled, receipts } = await startPair();
+      expect(await send("stop", side)).toMatchObject({ status: "delivered" });
+      for (const key of ALL) if (key !== `${side}/first`) members.finish(key);
+      await vi.waitFor(() => expect(members.ended).toContain(`${other(side)}/second`), WAIT);
+      await settled();
+      expect([...members.ended].sort()).toEqual([`${other(side)}/first`, `${other(side)}/second`]);
+      expect(controls(society(side))).toEqual(expect.arrayContaining(["stopping", "stopped"]));
+      expect(controls(society(other(side)))).toEqual([]);
+      expect((await receipts()).map((receipt) => receipt.detail.society)).toEqual([society(side)]);
+    },
+    30_000,
+  );
+
+  it.each(["left", "right"] as const)(
+    "Steer reaches the %s society's member only",
+    async (side) => {
+      const { members, send, settled } = await startPair();
+      expect(await send("steer", side)).toMatchObject({ status: "queued" });
+      for (const key of ALL) members.finish(key);
+      await settled();
+      expect(members.steers).toHaveLength(1);
+      expect(members.steers[0]).toMatch(new RegExp(`^${side}/first: .*Read the tests first`, "su"));
+    },
+    30_000,
+  );
+
+  it.each(["left", "right"] as const)(
+    "Pause and Resume act on the %s society's member only",
+    async (side) => {
+      const { members, controls, society, send, settled } = await startPair();
+      expect(await send("pause", side)).toMatchObject({ status: "delivered" });
+      for (const key of ALL) members.finish(key);
+      const going = `${other(side)}/second`;
+      await vi.waitFor(() => expect(members.ended).toContain(going), WAIT);
+      await settle();
+      expect(members.started).not.toContain(`${side}/second`);
+      expect(controls(society(other(side)))).toEqual([]);
+      expect(await send("resume", side)).toMatchObject({ status: "delivered" });
+      await settled();
+      expect([...members.ended].sort()).toEqual(ALL);
+    },
+    30_000,
+  );
+
+  it("Resume releases one of two paused members, and one that names no society releases neither", async () => {
+    const { members, send, refused, settled } = await startPair();
+    for (const side of ["left", "right"] as const) await send("pause", side);
+    for (const key of ALL) members.finish(key);
+    await vi.waitFor(() => expect(members.ended).toHaveLength(2), WAIT);
+    await refused("resume");
+    await settle();
+    expect(members.started).toHaveLength(2);
+    expect(await send("resume", "right")).toMatchObject({ status: "delivered" });
+    await vi.waitFor(() => expect(members.ended).toContain("right/second"), WAIT);
+    await settle();
+    expect(members.started).not.toContain("left/second");
+    expect(await send("resume", "left")).toMatchObject({ status: "delivered" });
+    await settled();
+    expect([...members.ended].sort()).toEqual(ALL);
+  }, 30_000);
+
+  it("a society that is not live is not running, and its name never falls through to the other one", async () => {
+    const { client, runId, members, taskId, society, send, settled } = await startPair();
+    expect(
+      await client.societyMemberControl(runId, taskId, { action: "stop", society: "other" }),
+    ).toMatchObject({ status: "not_running" });
+    for (const id of ["first", "second"]) members.finish(`left/${id}`);
+    await vi.waitFor(async () => {
+      expect(await send("pause", "left")).toMatchObject({ status: "not_running" });
+    }, WAIT);
+    expect(society("left")).toEqual(expect.any(String));
+    // Only the right society is left, so the id is its own again and needs no name.
+    expect(await send("stop")).toMatchObject({ status: "delivered" });
+    await settled();
+    expect([...members.ended].sort()).toEqual(["left/first", "left/second"]);
   }, 30_000);
 });

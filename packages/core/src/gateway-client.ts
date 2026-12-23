@@ -451,7 +451,7 @@ function validateTimeoutMs(value: unknown, label: string): number {
 }
 
 function validateBatchId(batchId: unknown): string {
-  if (typeof batchId !== "string" || !regExpTest(SAFE_BATCH_ID_RE, batchId) || batchId.includes("..")) {
+  if (typeof batchId !== "string" || !regExpTest(SAFE_BATCH_ID_RE, batchId) || batchId === "." || batchId.includes("..")) {
     throw new GatewayClientError({
       code: "invalid_input",
       message: "batchId must be a non-empty identifier without path separators or traversal segments."

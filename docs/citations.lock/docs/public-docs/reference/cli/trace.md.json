@@ -3,6 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/trace.md": {
+      "packages/cli/src/private-file-permissions.ts:2-5": [{ "text": "export function hasPrivateFilePermissions(mode: number | bigint): boolean {", "sha": "6ab5ea6a590b" }],
       "packages/cli/src/run-trace-words.ts:176-182": [{ "text": "export function missingRunMessage(runId: string, workflowRunId?: string): string {", "sha": "36a590495cb4" }],
       "packages/cli/src/run-trace-words.ts:44-98": [{ "text": "export function askedByLine(view: unknown): string | undefined {", "sha": "d8d9d9987c1d" }],
       "packages/cli/src/studio-read-remote.ts:122": [{ "text": "}", "sha": "d10b36aa74a5" }],
@@ -33,8 +34,8 @@
       "packages/cli/src/trace-remote.ts:286-299": [{ "text": "function traceLinks(context: StudioReadContext, view: unknown, nodes: readonly unknown[] = []): string[] {", "sha": "c3d79bebeea8" }],
       "packages/cli/src/trace-remote.ts:30": [{ "text": "const RUN_STATUSES = [\"queued\", \"running\", \"paused\", \"waiting\", \"interrupted\", \"succeeded\", \"failed\", \"cancelled\"];", "sha": "6c465e51bc77" }],
       "packages/cli/src/trace-remote.ts:301-416": [{ "text": "const command: StudioReadCommand = {", "sha": "334f913c9128" }],
-      "packages/cli/src/trace-ship.ts:183": [{ "text": "requireValue((info.mode & 0o077) === 0, `--header-file ${printable(path)} must be readable by its owner only; run: chmod 600 ${printable(path)}`);", "sha": "ad546bda7fbb" }],
-      "packages/cli/src/trace-ship.ts:410": [{ "text": "const resources = field(JSON.parse(traceExportText(events, \"otlp\")) as unknown, \"resourceSpans\");", "sha": "a85bfa2e5a87" }]
+      "packages/cli/src/trace-ship.ts:184": [{ "text": "requireValue(hasPrivateFilePermissions(info.mode), `--header-file ${printable(path)} must be readable by its owner only; run: chmod 600 ${printable(path)}`);", "sha": "ee680b727f1b" }],
+      "packages/cli/src/trace-ship.ts:411": [{ "text": "const resources = field(JSON.parse(traceExportText(events, \"otlp\")) as unknown, \"resourceSpans\");", "sha": "a85bfa2e5a87" }]
     }
   }
 }

@@ -5,7 +5,7 @@
 import { STUDIO_ENTRY_ID_PATTERN } from "../manifest.js";
 import { STUDIO_RUN_CANCELLATION_REASONS, STUDIO_STREAM_MODES } from "../stream-modes.js";
 import { STUDIO_RUN_STEER_MAX_CHARS } from "../run-steer.js";
-import { STUDIO_SOCIETY_CONTROL_ACTIONS, STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS } from "../society-control.js";
+import { STUDIO_SOCIETY_CONTROL_ACTIONS, STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS, STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS } from "../society-control.js";
 import { STUDIO_THREAD_STATUSES } from "../thread.js";
 import { STUDIO_DECISION_REASON_LIMIT } from "../interrupt.js";
 import type { StudioJsonSchema } from "./json-schema.js";
@@ -92,8 +92,9 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
   ] },
   StudioSocietyControlRequest: object({
     action: { enum: [...STUDIO_SOCIETY_CONTROL_ACTIONS] },
-    note: { type: "string", minLength: 1, maxLength: STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS, pattern: "\\S" }
-  }, ["note"]),
+    note: { type: "string", minLength: 1, maxLength: STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS, pattern: "\\S" },
+    society: { type: "string", minLength: 1, maxLength: STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS }
+  }, ["note", "society"]),
   StudioSocietyControlResult: object({
     runId: text, scope: { enum: ["member", "swarm"] }, action: { enum: [...STUDIO_SOCIETY_CONTROL_ACTIONS] },
     status: { enum: ["delivered", "queued", "not_running"] }, taskId: text

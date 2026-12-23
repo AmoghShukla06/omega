@@ -6,6 +6,8 @@
 // else is a parser error, a missing table is a binder error, and `query` refuses a statement with
 // parameters, as the engine does. It records what it was asked so tests can check what options did.
 // It is not Kuzu: the store's conformance suite runs against the real package by hand.
+import { resolve } from "node:path";
+
 type Row = Record<string, unknown>;
 
 interface Table {
@@ -14,8 +16,18 @@ interface Table {
   readonly rows: Map<unknown, Row>;
 }
 
+/** Databases by the file they name, so a relative path and its full path find the same one, as they do on disk. */
+class DatabaseFiles extends Map<string, Map<string, Table>> {
+  override get(path: string): Map<string, Table> | undefined {
+    return super.get(resolve(path));
+  }
+  override set(path: string, tables: Map<string, Table>): this {
+    return super.set(resolve(path), tables);
+  }
+}
+
 /** Every database opened in this process, by path; a second Database on the same path sees it. */
-export const databases = new Map<string, Map<string, Table>>();
+export const databases = new DatabaseFiles();
 /** The arguments of every `new Database(...)`, in order. */
 export const opened: {
   path: string;

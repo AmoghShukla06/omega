@@ -3,8 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/install-a-plugin.md": {
-      "packages/cli/src/chat/mcp-bridge.ts:648-657": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "24cce7752e11" }],
-      "packages/cli/src/chat/mcp-bridge.ts:834-843": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "34f7c5f74b0a" }],
+      "packages/cli/src/chat/mcp-bridge.ts:840-849": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "34f7c5f74b0a" }],
       "packages/cli/src/chat/mcp-tool-selection.ts:88-101": [{ "text": "/**", "sha": "a3de8e9bc4ee" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:67-80": [{ "text": "const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);", "sha": "e9c675109a06" }],
       "packages/cli/src/plugin-command.ts:279-498": [{ "text": "function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {", "sha": "f47fd61b9ac8" }],
@@ -21,7 +20,7 @@
       "packages/cli/src/plugin-store.ts:364-430": [{ "text": "/**", "sha": "7c51166d057b" }],
       "packages/cli/src/plugin-store.ts:39-49": [{ "text": "/**", "sha": "9f5384a73874" }],
       "packages/cli/src/plugin-store.ts:392-408": [{ "text": "// A stdio command that points INSIDE the plugin must actually exist — otherwise the failure only", "sha": "704312dd8b72" }],
-      "packages/cli/src/plugin-store.ts:449-463": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "0e7898832709" }],
+      "packages/cli/src/plugin-store.ts:449-463": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "5a72f6267e7b" }],
       "packages/cli/src/plugin-store.ts:557-571": [{ "text": "/** Write the registry with 0600 permissions (it records absolute paths and config variable names). */", "sha": "1f54c9b6154c" }],
       "packages/cli/src/plugin-store.ts:94-97": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
       "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],

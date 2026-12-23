@@ -367,14 +367,30 @@ describe("control-plane one-time access token", () => {
   it("treats remote ids as single encoded path components", async () => {
     const f = await fixture();
     const fetch = vi.spyOn(globalThis, "fetch");
-    for (const id of ["..", "../dep_1", "dep_1/other", "dep_1%2Fother"]) {
+    for (const id of ["../dep_1", "dep_1/other", "dep_1%2Fother"]) {
       fetch.mockResolvedValueOnce(response("live", { id, accessToken: ACCESS_TOKEN }));
       expect(await f.run(true)).toBe(0);
       const file = JSON.parse(f.out.at(-1)!).tokenFile;
       expect(path.dirname(path.dirname(file))).toBe(path.join(f.project, TOKEN_PARENT));
       expect((await readFile(file, "utf8")).trim() === ACCESS_TOKEN).toBe(true);
     }
-    expect(new Set(f.out.map((line) => JSON.parse(line).tokenFile)).size).toBe(4);
+    expect(new Set(f.out.map((line) => JSON.parse(line).tokenFile)).size).toBe(3);
+    noCredentialsPrinted(f);
+  });
+  it.each([".", ".."])("refuses a deployment id of %j, keeps its one-time token and says where it is", async (id) => {
+    const f = await fixture();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(response("live", { id, accessToken: ACCESS_TOKEN }));
+    expect(await f.run(true)).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(f.out).toEqual([]);
+    expect(f.err.join("\n")).toContain("The control plane's deployment id is not a usable id.");
+    const saved = f.err.filter((line) => line.startsWith("Deployment access token saved to "))
+      .map((line) => line.slice("Deployment access token saved to ".length, -1));
+    expect(saved).toHaveLength(1);
+    // One folder for this deployment under the project's own token folder, like any other id.
+    expect(path.dirname(path.dirname(saved[0]!))).toBe(path.join(f.project, TOKEN_PARENT));
+    expect((await readFile(saved[0]!, "utf8")).trim() === ACCESS_TOKEN).toBe(true);
+    expect((await lstat(saved[0]!)).mode & 0o777).toBe(0o600);
     noCredentialsPrinted(f);
   });
 

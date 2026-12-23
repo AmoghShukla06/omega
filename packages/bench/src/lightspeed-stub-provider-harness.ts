@@ -522,6 +522,8 @@ export function printLightspeedReport(report: LightspeedHarnessReport): void {
   }
 }
 
+const USAGE = "Usage: omega-lightspeed-stub-provider [--turns 10] [--out report.json]";
+
 function parseArgs(argv: readonly string[]): { readonly turns: number; readonly out?: string } {
   let turns = DEFAULT_LIGHTSPEED_TURNS;
   let out: string | undefined;
@@ -532,7 +534,7 @@ function parseArgs(argv: readonly string[]): { readonly turns: number; readonly 
     } else if (flag === "--out") {
       out = argv[++index];
     } else {
-      throw new Error(`Unknown argument ${flag}. Usage: --turns 10 [--out report.json]`);
+      throw new Error(`Unknown argument ${flag}. ${USAGE}`);
     }
   }
   if (!Number.isSafeInteger(turns) || turns < 1)
@@ -540,12 +542,27 @@ function parseArgs(argv: readonly string[]): { readonly turns: number; readonly 
   return { turns, ...(out === undefined ? {} : { out }) };
 }
 
-if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const options = parseArgs(process.argv.slice(2));
+async function main(argv: readonly string[]): Promise<number> {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(USAGE);
+    return 0;
+  }
+  let options: ReturnType<typeof parseArgs>;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
   const report = await runLightspeedHarness(options);
   printLightspeedReport(report);
   if (options.out) {
     writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`);
     console.log(`wrote ${options.out}`);
   }
+  return 0;
+}
+
+if (process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  process.exitCode = await main(process.argv.slice(2));
 }

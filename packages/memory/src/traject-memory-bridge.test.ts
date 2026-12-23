@@ -283,4 +283,35 @@ describe("TrajectDB <-> @omega/memory (BAR-Mem v4 Causal Credit) Closed Loop", (
     expect(recalled[0]!.stepPointers[1]!.pcaeReceiptId).toBe("pcae_checkout_ok");
     expect(recalled[0]!.stepPointers[1]!.domOrScreenHash).toBe("b".repeat(64));
   });
+
+  it("keeps ids made from UUIDs in an episode, and masks a card number beside one", async () => {
+    const tdb = new LocalTrajectStore();
+    const bridge = createTrajectMemoryBridge({ trajectDb: tdb, memoryStore: new InMemoryMemoryStore() });
+    const id = "trace_3b340882-6418-487f-9c0b-c1405779cab2"; // holds digits that pass the Luhn check
+    tdb.add({
+      schemaVersion: "omega.trajectdb.v1",
+      trajectoryId: id,
+      runId: "run_ep_2",
+      agentId: "agent-browser",
+      orgId: "org_acme",
+      tenantId: "tenant_acme",
+      surface: "browser",
+      status: "succeeded",
+      steps: [],
+      totalReward: 0,
+      meanLatencyMs: 0,
+      causalLift: 0,
+      pcaeReceiptIds: [],
+      createdAt: "2026-12-05T18:10:00Z",
+      updatedAt: "2026-12-05T18:10:00Z"
+    });
+
+    const kept = await bridge.persistTrajectoryEpisode(id);
+    expect(kept.piiRedactionCount).toBe(0);
+    expect(kept.record.content).toContain(`Trajectory episode ${id} `);
+
+    const masked = await bridge.persistTrajectoryEpisode(id, { summaryPrefix: `${id} paid with 4111 1111 1111 1111` });
+    expect(masked.piiRedactionCount).toBe(1);
+    expect(masked.record.content).toContain(`${id} paid with [REDACTED_CARD]`);
+  });
 });

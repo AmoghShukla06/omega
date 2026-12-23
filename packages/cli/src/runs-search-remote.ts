@@ -4,6 +4,7 @@ import { activeProfileConnection, bearerSource, hasRunConnectionFlag, jsonLine, 
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
 import { ownField, regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
+import { pathSegment } from "./path-segment.js";
 import { ProfileTokenFileError, readProfileTokenFile } from "./profile-token-file.js";
 import { isUnreadableTokenFile, unreadableTokenFileMessage } from "./token-file-read.js";
 import { holds, needsOf, parseQuery, QueryError, type ParsedQuery, type QueryNode, type RunFacts } from "./runs-query.js";
@@ -354,14 +355,14 @@ async function scan(options: Options, plan: SearchPlan, get: Get): Promise<Searc
   const seenIds = new Set<string>();
   const readDetail = async (row: Row): Promise<RunFacts | undefined> => {
     try {
-      const tree = plan.needsTree ? treeOf(await get(`runs/${encodeURIComponent(row.id)}/trace-tree`, {}, "Run trace tree"), row.id) : undefined;
+      const tree = plan.needsTree ? treeOf(await get(`runs/${pathSegment(row.id)}/trace-tree`, {}, "Run trace tree"), row.id) : undefined;
       let feedback: Feedback[] | undefined;
       if (plan.needsFeedback) {
         feedback = [];
         let cursor: string | undefined;
         for (let pages = 0; ; pages++) {
           if (pages >= FEEDBACK_PAGES_MAX) throw new RemoteError("The run has too much feedback to read.");
-          const page = feedbackPage(await get(`runs/${encodeURIComponent(row.id)}/feedback`, { limit: String(FEEDBACK_PAGE), ...(cursor === undefined ? {} : { cursor }) }, "Run feedback"));
+          const page = feedbackPage(await get(`runs/${pathSegment(row.id)}/feedback`, { limit: String(FEEDBACK_PAGE), ...(cursor === undefined ? {} : { cursor }) }, "Run feedback"));
           feedback.push(...page.items);
           if (page.next === null) break;
           cursor = page.next;

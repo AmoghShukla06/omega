@@ -24,7 +24,7 @@ const jwk = { ...pair.publicKey.export({ format: "jwk" }), kid: "multi-entry-key
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const SERVICE = "https://smba.trafficmanager.net/teams/";
 const slackConfig = (entryId: string): slackChannels.SlackChannelConfig => ({
-  deploymentId: "multi-entry-fixture", entryId, teamId: "T-fixture", appId: `A-${entryId}`, botUserId: `U-bot-${entryId}`,
+  deploymentId: "multi-entry-fixture", entryId, teamId: "T-fixture", appId: `A-${entryId}`, botUserId: `U-bot-${entryId}`, requireMention: false,
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one"],
   signingSecretRef: { env: `Multi_Slack_${entryId}_Signing` }, botTokenRef: { env: `Multi_Slack_${entryId}_Token` }
 });
@@ -105,6 +105,13 @@ function providerTransport(c: ReturnType<typeof credentials>) {
       slackPosts.push({ authorization: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) });
       return Response.json({ ok: true, ts: "1700000000.999" });
     }
+    // A slow run shows a draft first; the final reply then replaces the text of that one message.
+    if (url.hostname === "slack.com" && url.pathname === "/api/chat.update") {
+      const authorization = new Headers(init?.headers).get("authorization"), draft = slackPosts.find(post => post.authorization === authorization);
+      if (!draft) throw new Error("Unknown fixture Slack message");
+      draft.body = { ...draft.body, text: (JSON.parse(String(init?.body)) as { text?: unknown }).text };
+      return Response.json({ ok: true, ts: "1700000000.999" });
+    }
     if (url.href === "https://www.googleapis.com/oauth2/v3/certs" || url.href === "https://login.botframework.com/v1/.well-known/keys") {
       return Response.json({ keys: [jwk] });
     }
@@ -180,11 +187,13 @@ describe("multi-entry deployment channels", () => {
     expect((await send(server.url, c.slack[1]!, c.env[c.slack[0]!.signingSecretRef.env]!)).status).toBe(401);
     expect((await send(server.url, c.slack[0]!, c.env[c.slack[1]!.signingSecretRef.env]!)).status).toBe(401);
     for (const config of c.slack) expect((await send(server.url, config)).status).toBe(200);
-    await vi.waitFor(() => expect(remote.slackPosts).toHaveLength(2), { timeout: 15_000 });
+    await vi.waitFor(() => {
+      expect(remote.slackPosts).toHaveLength(2);
+      for (const config of c.slack) expect(remote.slackPosts).toContainEqual({ authorization: `Bearer ${c.env[config.botTokenRef.env]}`,
+        body: expect.objectContaining({ text: expect.stringContaining(`Hello, Slack ${config.entryId}`) }) });
+    }, { timeout: 15_000 });
     const listed = await client.listRuns();
     expect(listed.runs.map(run => run.entryId).sort()).toEqual([...entries]);
-    for (const config of c.slack) expect(remote.slackPosts).toContainEqual({ authorization: `Bearer ${c.env[config.botTokenRef.env]}`,
-      body: expect.objectContaining({ text: expect.stringContaining(`Hello, Slack ${config.entryId}`) }) });
     expect(server.slackState).toEqual(entries.map(entryId => ({ entryId, status: "enabled" })));
     for (const value of Object.values(c.env)) expect(JSON.stringify(server.slackState)).not.toContain(value);
     await server.close();
