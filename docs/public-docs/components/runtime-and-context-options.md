@@ -526,7 +526,7 @@ The route lookup (`packages/core/src/runtime.ts:2485-2517`); the recommendation 
 | `baseUrl` | `string` | Yes | — | The API base URL; requests go to `<baseUrl>/audio/transcriptions` and `<baseUrl>/audio/speech`. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. |
 | `transcribeModel` | `string` | No | `"whisper-1"` | The transcription model used when a request names none. |
-| `speechModel` | `string` | No | `"gpt-4o-mini-tts"` | The speech model used when a request names none. |
+| `speechModel` | `string` | No | `"gpt-4o-mini-tts"` | The speech model used when a request names none. OpenAI's own API stops serving the default on 2027-01-06. |
 | `voice` | `string` | No | `"alloy"` | The voice used when a request names none. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, the global `fetch`. |

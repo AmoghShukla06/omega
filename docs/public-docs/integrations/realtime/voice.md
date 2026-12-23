@@ -69,7 +69,7 @@ A voice turn takes the recorded audio as bytes or a `Blob`, or, streamed, as an 
 ## Minimal example
 
 > [!WARNING]
-> **OpenAI's speech models stop on 2027-01-06.** From that day OpenAI's own API no longer serves `gpt-4o-mini-tts` (the default `speechModel`), `tts-1` and `tts-1-hd`, and the turns on this page that speak through `https://api.openai.com/v1` fail at synthesis. OpenAI's replacement works only on its Realtime API, which Omega's speech providers do not use ([OpenAI's deprecations page](https://developers.openai.com/api/docs/deprecations), read 2026-12-23). To keep speaking, set `baseUrl` and `speechModel` to another OpenAI-compatible server, such as a local [speaches](speaches.md) server, or use [Google Cloud](google-speech.md), which Omega has tested only against fixture responses. Speech-to-text does not stop on that day.
+> **OpenAI's speech models stop on 2027-01-06.** Speech from OpenAI's API then fails: [what to use instead](#how-it-behaves-under-failure).
 
 One turn with OpenAI's audio API for both speech steps, so one key covers the whole turn:
 
@@ -891,6 +891,7 @@ The input (`packages/core/src/speech.ts:85-88`) and the buffered wrapper's use o
 | Failure | What happens |
 | --- | --- |
 | The audio API answers an error | The provider throws `Speech provider <id> transcribe failed: <status> <body>`, or `synthesize failed`; the turn rejects. When OpenAI's own API refuses one of its speech models that stop on 2027-01-06, the error also says so and names what to use instead |
+| OpenAI's own API is asked for speech from 2027-01-06 | OpenAI no longer serves `gpt-4o-mini-tts` (the default `speechModel`), `tts-1` and `tts-1-hd` there, so a turn that speaks through `https://api.openai.com/v1` fails at synthesis. OpenAI's replacement works only on its Realtime API, which Omega's speech providers do not use ([OpenAI's deprecations page](https://developers.openai.com/api/docs/deprecations), read 2026-12-23). Set `baseUrl` and `speechModel` to another OpenAI-compatible server, such as a local [speaches](speaches.md) server, or use [Google Cloud](google-speech.md), which Omega has tested only against fixture responses. Speech-to-text does not stop on that day |
 | `run` throws | `runOmegaVoiceTurn` rejects with that error, and no speech is synthesized |
 | The same in a streamed turn | `voice.turn.failed` with the message, then the iterator throws |
 | The signal aborts | The turn rejects at the next step boundary with the signal's reason |

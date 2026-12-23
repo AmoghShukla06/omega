@@ -32,7 +32,7 @@
       "packages/core/src/speech.ts:1208-1233": [{ "text": "async function* speechTranscribeAudioChunks(input: OmegaSpeechTranscribeStreamInput): AsyncIterable<OmegaSpeechAudioInput> {", "sha": "87440db07b7f" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
       "packages/core/src/speech.ts:167-173": [{ "text": "/**", "sha": "309dd2b167c6" }],
-      "packages/core/src/speech.ts:214-325": [{ "text": "export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {", "sha": "d86d460db37f" }],
+      "packages/core/src/speech.ts:214-325": [{ "text": "export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {", "sha": "7972e3f1f025" }],
       "packages/core/src/speech.ts:232-241": [{ "text": "async transcribe(input: OmegaSpeechTranscribeInput): Promise<OmegaSpeechTranscribeResult> {", "sha": "46f9ff95b662" }],
       "packages/core/src/speech.ts:327-382": [{ "text": "export function createOmegaBufferedStreamingSpeechProvider(", "sha": "657643626769" }, { "text": "export function createOmegaBufferedStreamingSpeechProvider(", "sha": "657643626769" }],
       "packages/core/src/speech.ts:347-380": [{ "text": "async *transcribeStream(input: OmegaSpeechTranscribeStreamInput): AsyncIterable<OmegaSpeechTranscribeStreamEvent> {", "sha": "719ebe22b84c" }],
