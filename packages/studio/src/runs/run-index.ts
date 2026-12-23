@@ -801,8 +801,8 @@ function inOneWrite<T>(db: SqliteConnection, body: () => T): T {
       db.exec("RELEASE studio_run_final;");
       return result;
     } catch (failure) {
-      db.exec("ROLLBACK TO studio_run_final;");
-      db.exec("RELEASE studio_run_final;");
+      try { db.exec("ROLLBACK TO studio_run_final;"); db.exec("RELEASE studio_run_final;"); }
+      catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
       throw failure;
     }
   }
@@ -811,7 +811,7 @@ function inOneWrite<T>(db: SqliteConnection, body: () => T): T {
     db.exec("COMMIT;");
     return result;
   } catch (failure) {
-    db.exec("ROLLBACK;");
+    try { db.exec("ROLLBACK;"); } catch { /* SQLite already ended it: a full disk, an I/O error. The first error is the one to report. */ }
     throw failure;
   }
 }

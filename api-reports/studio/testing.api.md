@@ -2559,6 +2559,7 @@ class StudioPriceBook implements StudioPriceLookup {
     static forStore(location: string, root?: string): StudioPriceBook;
     priceOf(model: string): StudioPriceRates | undefined;
     remove(model: string): StudioPriceTable;
+    rowsWithYours(model: string): Map<string, YourRow>;
     set(model: string, given: unknown, at?: Date): StudioPriceTable;
     table(): StudioPriceTable;
 }
@@ -4099,6 +4100,12 @@ type ToolReviewSource = Pick<StudioToolAsk, "remoteMcp">;
 
 // @public
 type Transact = (text: string, values?: readonly unknown[]) => Promise<PostgresRows>;
+
+// @public (undocumented)
+interface YourRow extends StudioPriceRates {
+    // (undocumented)
+    readonly setAt: string;
+}
 
 // (No @packageDocumentation comment for this package)
 

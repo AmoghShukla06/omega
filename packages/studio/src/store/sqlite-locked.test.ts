@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
+import { StudioRunIndex } from "../runs/run-index.js";
 import { StudioDevStore } from "./dev-store.js";
 import { openStudioSqlite, sqliteTransaction, sqliteWrite } from "./sqlite.js";
 
@@ -66,6 +67,14 @@ it("any other error of the open comes back as it is", async () => {
   expect(await openStudioSqlite(location).catch((thrown: unknown) => thrown)).toBe(failure);
 });
 
+function runWrite(db: Parameters<typeof sqliteWrite>[0]): void {
+  new StudioRunIndex(db).discardBreakpoints(
+    "run",
+    { pid: process.pid, server: "test", attempt: "attempt" },
+    () => undefined,
+  );
+}
+
 it.each([
   ["a transaction", /^COMMIT/, sqliteTransaction],
   ["a write", /^COMMIT/, sqliteWrite],
@@ -75,8 +84,15 @@ it.each([
     (db: Parameters<typeof sqliteWrite>[0], body: () => void) =>
       sqliteTransaction(db, () => sqliteWrite(db, body)),
   ],
+  ["a write of a run", /^COMMIT/, runWrite],
+  [
+    "a write of a run inside a transaction",
+    /^RELEASE/,
+    (db: Parameters<typeof sqliteWrite>[0]) => sqliteTransaction(db, () => runWrite(db)),
+  ],
 ] as const)("%s reports a full disk", async (name, statement, run) => {
   const db = await openStudioSqlite(path.join(root, `${name}.sqlite`));
+  db.exec("CREATE TABLE studio_runs (id TEXT PRIMARY KEY, breakpoints_json TEXT);");
   // On a full disk SQLite can end the transaction itself, so the ROLLBACK after it fails too.
   const failure = Object.assign(new Error("database or disk is full"), { errcode: 13 });
   vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
