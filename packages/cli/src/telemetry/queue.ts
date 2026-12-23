@@ -19,6 +19,7 @@ import {
 import path from "node:path";
 import { ownField, regExpTest } from "../own-fields.js";
 import { omegaHomeDirectory } from "./config.js";
+import { cleanStoredCrash } from "./crash-scrub.js";
 import {
   isTelemetryEventName,
   sanitizeTelemetryProperties,
@@ -85,6 +86,11 @@ function checkedQueueEntry(entry: unknown): QueuedTelemetryEvent | undefined {
   const properties = ownField(record, "properties");
   if (!isTelemetryEventName(event)) return undefined;
   if (typeof distinctId !== "string" || !regExpTest(TELEMETRY_UUID, distinctId)) return undefined;
+  const held =
+    properties !== null && typeof properties === "object"
+      ? (properties as Record<string, unknown>)
+      : {};
+  const isCrash = event === "cli_crash" || event === "tui_crash";
   const at = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
   if (!Number.isFinite(at)) return undefined;
   return {
@@ -93,12 +99,7 @@ function checkedQueueEntry(entry: unknown): QueuedTelemetryEvent | undefined {
     distinct_id: distinctId,
     timestamp: new Date(at).toISOString(),
     properties: {
-      ...sanitizeTelemetryProperties(
-        event,
-        properties !== null && typeof properties === "object"
-          ? (properties as Record<string, unknown>)
-          : undefined,
-      ),
+      ...sanitizeTelemetryProperties(event, isCrash ? cleanStoredCrash(held) : held),
       $process_person_profile: false,
     },
   };

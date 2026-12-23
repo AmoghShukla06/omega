@@ -1,7 +1,7 @@
 # Telemetry and crash reporting
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-The Omega CLI and TUI send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
+The Omega CLI and TUI send anonymous product usage analytics and crash reports without the text of the error to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
 
 This page covers the CLI and TUI. Studio, the agent server and the SDKs read the same `~/.omega/telemetry.json` switch and are described in [Telemetry reference](../reference/telemetry.md); `omega telemetry off` turns that shared switch off too, and an off set from Studio also turns the CLI off.
 
@@ -9,7 +9,7 @@ This page covers the CLI and TUI. Studio, the agent server and the SDKs read the
 - **Default:** on, anonymous; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
 - **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after `omega telemetry on`
-- **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and strict scrubbing
+- **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and that no text of an error is in a crash report
 - **Run it:** `pnpm --filter @omega/cli exec vitest run src/telemetry/telemetry.test.ts`
 <!-- /glance -->
 
@@ -78,9 +78,9 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 
 `command_name`, `tool_name` and `tool_names` hold only commands and tools that ship with Omega, `provider` and `backend` only providers that ship with it, and `model` only a public model id. A name of your own is left out.
 
-## Crash scrubbing and non-blocking delivery
+## Crash reports and non-blocking delivery
 
-- **Crash scrubbing and crash-safe persistence:** before any `tui_crash` (from `TuiCrashBoundary`) or `cli_crash` (from `uncaughtExceptionMonitor`, covering uncaught exceptions and unhandled rejections across CLI, `worker`, and `agent-server` without suppressing Node non-zero crash exits) is queued, the scrubber replaces home directories, workspace roots, local file paths, URLs, emails, bearer tokens, and API key patterns with neutral placeholders (`<home>`, `<workspace>`, `<path>`, `<url>`, `<email>`, `[REDACTED_SECRET]`), computes a deterministic 16-hex FNV-1a `crash_fingerprint`, and persists the scrubbed crash event synchronously to `~/.omega/telemetry-queue.json` so it is delivered on the next run. What is left is the error's own text, which can name a tool, a model or a setting that the failed command used.
+- **Crash reports and crash-safe persistence:** before any `tui_crash` (from `TuiCrashBoundary`) or `cli_crash` (from `uncaughtExceptionMonitor`, covering uncaught exceptions and unhandled rejections across CLI, `worker`, and `agent-server` without suppressing Node non-zero crash exits) is queued, Omega builds a report without the text of the error. `error_message` holds the fixed words `message not sent`, with the error code when it is a known one. `error_name` is the class of the error when it is one of Omega's, Node's or JavaScript's own, else `Error`. `stack_trace` lists only the frames that lie in Omega's own packages (package name, file and line) and counts the others, so no file of yours is named. `crash_fingerprint` is a deterministic 16-hex FNV-1a hash of the name, the code and those frames. The report is saved synchronously to `~/.omega/telemetry-queue.json` and delivered on the next run. A crash report that an older version left in that file is cleaned the same way before it is sent.
 - **Non-blocking delivery:** events batch in memory on an `.unref()` timer. At exit they go to the offline queue, and a short-lived background process sends the queue and exits, so the command you ran never waits on the network. At most one such process runs at a time, and none starts while telemetry is off. As a container's main process, Omega sends the events itself before it exits, waiting at most 500 ms.
 - **Bounded offline queue:** unsent batches persist to `~/.omega/telemetry-queue.json` (mode `0600`), capped at 500 events, 256 KiB, and 7 days TTL; `omega telemetry off` deletes the queue immediately.
 

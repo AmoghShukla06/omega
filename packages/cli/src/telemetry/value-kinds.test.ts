@@ -44,7 +44,6 @@ const PROPERTIES = [
     ...EVENTS.flatMap((e) => EVENT_PROPERTY_ALLOWLIST[e]),
   ]),
 ];
-const CRASH_TEXT = ["error_message", "stack_trace"];
 
 const cleanupDirs: string[] = [];
 afterEach(async () => {
@@ -123,10 +122,7 @@ describe("every telemetry property has a kind", () => {
     ];
     for (const event of EVENTS) {
       for (const name of [...COMMON_TELEMETRY_PROPERTIES, ...EVENT_PROPERTY_ALLOWLIST[event]]) {
-        if (CRASH_TEXT.includes(name)) continue; // scrubbed text with its own rules (crash-scrub.ts)
         for (const text of texts) {
-          // The class name of an error may be any one word of its shape.
-          if (name === "error_name" && /^[\w.-]+$/u.test(text)) continue;
           const sent = JSON.stringify(sanitizeTelemetryProperties(event, { [name]: text }));
           expect(sent, `${event}.${name} = ${text}`).toBe("{}");
           const list = JSON.stringify(
@@ -145,7 +141,6 @@ describe("every telemetry property has a kind", () => {
       "one-of": [true, 1, null, {}, "", " chat", "Chat ", "constructor"],
       "list-of": [true, 1, null, {}, "file_read", "tui_crash"],
       shape: [true, 1, null, {}, "", ["1.2.3"]],
-      "crash-text": [true, 1, null, {}, "", "  ", ["text"]],
     };
     for (const [name, kind] of TELEMETRY_PROPERTY_KINDS) {
       for (const value of wrong[kind.kind]!) {

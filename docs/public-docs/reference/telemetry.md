@@ -22,10 +22,10 @@ Omega enforces a strict per-event property allow-list and scrubs every outbound 
 - When enabled and configured, Omega persists a single random UUIDv4 (`installId`) in `~/.omega/telemetry.json` (mode `0600`) shared across local Omega surfaces.
 - The identifier is never derived from email, username, hostname, or repository metadata.
 
-**Crash stack scrubbing:**
+**What a crash report holds:**
 
-- Crash events (`$exception`) include only the error class name, a length-capped scrubbed message, a length-capped scrubbed stack trace (normalized to package-relative paths or `<path>/<filename>`), a deterministic grouping fingerprint, and the component slug.
-- Secrets, URLs, emails, IP addresses, home directories, and workspace paths are stripped before any crash payload is queued.
+- Crash events (`$exception`) from Studio, Agent Server and the TypeScript SDK never include the message of the error: `$exception_message` holds the fixed words `message not sent`, with the error code when it is a known one. They include the error class name when it is one of Omega's, Node's or JavaScript's own (else `Error`), the stack frames that lie in Omega's own packages (package name, file and line), the number of other frames, a deterministic grouping fingerprint, and the component slug. The Python client and the VS Code extension still send a length-capped, scrubbed message and stack trace.
+- Secrets, URLs, emails, IP addresses, home directories, and workspace paths are stripped from what those two send before it is queued.
 
 ## Turning it off
 

@@ -14,9 +14,7 @@ export type TelemetryValueKind =
   | { readonly kind: "one-of"; readonly values: ReadonlySet<string> }
   /** A list; members outside `values` are left out. */
   | { readonly kind: "list-of"; readonly values: ReadonlySet<string>; readonly max: number }
-  | { readonly kind: "shape"; readonly fits: (value: string) => boolean }
-  /** The message or stack of a crash. crash-scrub.ts scrubs it before it gets here. */
-  | { readonly kind: "crash-text"; readonly max: number };
+  | { readonly kind: "shape"; readonly fits: (value: string) => boolean };
 
 export const YES_NO: TelemetryValueKind = { kind: "yes-no" };
 export const NUMBER: TelemetryValueKind = { kind: "number" };
@@ -33,7 +31,11 @@ export const shape = (pattern: RegExp): TelemetryValueKind => ({
   kind: "shape",
   fits: (value) => regExpTest(pattern, value),
 });
-export const crashText = (max: number): TelemetryValueKind => ({ kind: "crash-text", max });
+/** A text that Omega puts together from fixed parts, such as the stack of a crash. */
+export const builtText = (fits: (value: string) => boolean): TelemetryValueKind => ({
+  kind: "shape",
+  fits,
+});
 
 /** `value` when it is of `kind`, else undefined. No kind (a property nobody declared) accepts nothing. */
 export function acceptTelemetryValue(
@@ -54,10 +56,6 @@ export function acceptTelemetryValue(
         .slice(0, kind.max);
     case "shape":
       return typeof value === "string" && kind.fits(value) ? value : undefined;
-    case "crash-text": {
-      const text = typeof value === "string" ? value.trim().slice(0, kind.max) : "";
-      return text.length > 0 ? text : undefined;
-    }
     default:
       return undefined;
   }
@@ -70,8 +68,6 @@ export const RELEASE_VERSION =
 /** A language tag as an operating system writes it: `en-US`, `zh-Hant-TW`, `es-419`. */
 export const LOCALE_TAG = /^(?:unknown|[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?)$/u;
 export const FINGERPRINT = /^[0-9a-f]{16}$/u;
-/** The class name of an error, in the shape crash-scrub.ts allows. */
-export const ERROR_CLASS_NAME = /^[A-Za-z0-9_.-]{1,64}$/u;
 
 const words = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/u));
 

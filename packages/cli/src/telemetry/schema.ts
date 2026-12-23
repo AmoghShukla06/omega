@@ -6,7 +6,7 @@
  * raw URLs, environment values, API keys/tokens, MCP URLs, emails, or usernames.
  */
 import { ownField, regExpTest } from "../own-fields.js";
-import { acceptTelemetryValue, crashText, ERROR_CLASS_NAME, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
+import { isCrashMessage, isCrashStack, KNOWN_ERROR_NAMES } from "./crash-frames.js"; import { acceptTelemetryValue, builtText, FINGERPRINT, KNOWN_CHAT_COMMANDS, KNOWN_PROVIDERS, KNOWN_TERMINALS, KNOWN_TOOLS, listOf, LOCALE_TAG, MODEL_ID, NUMBER, oneOf, RELEASE_VERSION, shape, TELEMETRY_UUID, type TelemetryValueKind, YES_NO } from "./value-kinds.js";
 export type TelemetryEventName =
   | "cli_invoked"
   | "tui_session_started"
@@ -555,10 +555,10 @@ export const TELEMETRY_PROPERTY_KINDS: ReadonlyMap<string, TelemetryValueKind> =
   ["source", oneOf(["slash", "tui", "permission_profile"])],
   ["mechanism", oneOf(["linux-landlock", "approval-gate"])],
   ["reason_class", oneOf(["denylist", "confinement"])],
-  // Crashes. crash-scrub.ts builds the first four.
-  ["error_name", shape(ERROR_CLASS_NAME)],
-  ["error_message", crashText(320)],
-  ["stack_trace", crashText(4_096)],
+  // Crashes. crash-scrub.ts builds the first four, never from the message of the error.
+  ["error_name", oneOf(KNOWN_ERROR_NAMES)],
+  ["error_message", builtText(isCrashMessage)],
+  ["stack_trace", builtText(isCrashStack)],
   ["crash_fingerprint", shape(FINGERPRINT)],
   ["signal", oneOf(["uncaughtException", "unhandledRejection", "unhandledError"])],
   ["breadcrumbs", listOf(Object.keys(EVENT_PROPERTY_ALLOWLIST), 10)],

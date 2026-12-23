@@ -1,4 +1,5 @@
-import { scrubStackTrace, scrubTelemetryString, type OssTelemetryScrubOptions } from "./scrub.js";
+import { crashErrorName } from "./crash-frames.js";
+import { cleanExceptionProperties, scrubTelemetryString, type OssTelemetryScrubOptions } from "./scrub.js";
 
 /** Open-Source Omega surface emitting anonymous product or crash telemetry. */
 export type OssTelemetrySurface =
@@ -97,7 +98,6 @@ export function isAllowedOssTelemetryEvent(event: string): event is OssTelemetry
 }
 
 const MAX_SHORT_STRING_LENGTH = 120;
-const MAX_EXCEPTION_MESSAGE_LENGTH = 240;
 
 /**
  * Filter and scrub an event payload strictly against the per-event property allow-list.
@@ -123,10 +123,8 @@ export function sanitizeOssTelemetryProperties(
       return;
     }
     if (typeof value === "string") {
-      if (key === "$exception_stack_trace_raw") {
-        result[key] = scrubStackTrace(value, scrubOptions);
-      } else if (key === "$exception_message") {
-        result[key] = scrubTelemetryString(value, { ...scrubOptions, maxLength: MAX_EXCEPTION_MESSAGE_LENGTH });
+      if (key === "error_class") {
+        result[key] = crashErrorName(value);
       } else {
         result[key] = scrubTelemetryString(value, { ...scrubOptions, maxLength: MAX_SHORT_STRING_LENGTH });
       }
@@ -140,7 +138,9 @@ export function sanitizeOssTelemetryProperties(
     }
   }
 
-  if (rawProperties !== undefined && rawProperties !== null && typeof rawProperties === "object") {
+  if (event === "$exception") {
+    Object.assign(result, cleanExceptionProperties(String(result.surface ?? "unknown"), rawProperties ?? {}));
+  } else if (rawProperties !== undefined && rawProperties !== null && typeof rawProperties === "object") {
     for (const key of allowedKeys) {
       if (Object.hasOwn(rawProperties, key)) {
         assignSafe(key, rawProperties[key]);

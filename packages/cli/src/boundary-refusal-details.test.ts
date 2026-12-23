@@ -61,7 +61,7 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
       const error = remoteRefusal(sample.details);
       const payload = JSON.stringify(buildScrubbedCrashReport(error, { homeDir: sample.homeDir }));
       for (const fragment of sample.private) expect(payload).not.toContain(fragment);
-      expect(payload).toContain(MESSAGE);
+      expect(payload).not.toContain(MESSAGE);
 
       const lines = boundaryRefusalDetailLines(error);
       expect(lines).toContain(`Refused file: ${sample.details.refusedFile}`);

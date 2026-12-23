@@ -151,7 +151,7 @@ describe("crash scrubbing of local paths", () => {
     }
   });
 
-  it("carries no local folder name in the crash report message or stack", () => {
+  it("carries no local folder name and no message in the crash report", () => {
     const error = new Error("open 'D:\\clients\\acme-payroll\\omega.agent.json' failed");
     error.stack = [
       `Error: ${error.message}`,
@@ -163,6 +163,6 @@ describe("crash scrubbing of local paths", () => {
     );
     for (const secret of ["acme-payroll", "alice", "clients", "run.mjs", "omega.agent.json"])
       expect(payload).not.toContain(secret);
-    expect(payload).toContain("<repo>/node_modules/@future-agi/omega/chunks/a.mjs:1:2");
+    expect(payload).toContain("Error\\n    (2 other frames)");
   });
 });

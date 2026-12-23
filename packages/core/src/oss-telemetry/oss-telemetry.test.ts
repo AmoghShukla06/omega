@@ -256,8 +256,9 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(first!.properties.$exception_fingerprint).toBe(second!.properties.$exception_fingerprint);
       expect(String(first!.properties.$exception_fingerprint)).toMatch(/^[0-9a-f]{16}$/);
 
-      // Preserves package-relative frame info for debugging without leaking home/workspace paths.
-      expect(String(first!.properties.$exception_stack_trace_raw)).toContain("packages/agent-server/src/serve/front-server.ts");
+      // The frames of this made-up stack lie in no installed Omega package, so they are only counted.
+      expect(first!.properties.$exception_message).toBe("message not sent");
+      expect(String(first!.properties.$exception_stack_trace_raw)).toMatch(/^TypeError\n {4}\(\d+ other frames\)$/);
 
       const wire = JSON.stringify(first);
       for (const secret of [
