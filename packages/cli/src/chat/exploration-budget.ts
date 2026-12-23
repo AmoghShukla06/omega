@@ -5,6 +5,7 @@ import {
   type JsonValue,
   type ToolDefinition,
   type ToolExecutionContext,
+  type ToolResult,
 } from "@omega/core";
 
 /** The tools whose primary purpose is discovering workspace context. */
@@ -96,8 +97,19 @@ function explorationHint(budget: ChatExplorationBudget): string {
   return `${budget.used} read and search calls so far this turn. If what you have is enough, act on it; if the task needs more files, keep reading. Nothing is blocked.`;
 }
 
+const REPEATED_ROUTE_REFUSAL = "Exploration route stopped after repeated unchanged reads: ";
+
 function repeatedRouteNotice(operation: string): string {
-  return `Exploration route stopped after repeated unchanged reads: ${operation}. Choose a different path or query.`;
+  return `${REPEATED_ROUTE_REFUSAL}${operation}. Choose a different path or query.`;
+}
+
+/** Whether `result` is this budget's refusal of a call it saw repeated: nothing ran, and nothing had changed. */
+export function isRepeatedReadRefusal(result: ToolResult): boolean {
+  return (
+    !result.ok &&
+    typeof result.error === "string" &&
+    result.error.startsWith(REPEATED_ROUTE_REFUSAL)
+  );
 }
 
 function budgetFromRunContext(runContext: object | undefined): ChatExplorationBudget | undefined {

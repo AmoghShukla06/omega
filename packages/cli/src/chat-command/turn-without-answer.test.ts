@@ -115,7 +115,7 @@ describe("a turn that used every round and gave no answer", () => {
     expect(text).not.toContain("/retry");
     expect(text).toMatch(/resume: omega chat --continue \(or --session chat-/u);
     expect(text).toContain(
-      `"inputTokens":${100 * provider.calls},"outputTokens":${10 * provider.calls},"priced":false,"unpricedTurns":1`,
+      `"cost":{"protocol":"omega-chat-cost/v0","inputTokens":${100 * provider.calls},"outputTokens":${10 * provider.calls},"priced":false`,
     );
   });
 
@@ -139,7 +139,10 @@ describe("a turn that used every round and gave no answer", () => {
       onTurnStart: (_turn, abort) => (stop = abort),
     });
     expect(provider.calls).toBe(3);
-    expect(text).toContain('"inputTokens":200,"outputTokens":20');
+    // The call under way when the turn was stopped still answered, with its tokens: it was billed too.
+    expect(text).toContain(
+      '"cost":{"protocol":"omega-chat-cost/v0","inputTokens":300,"outputTokens":30,"priced":false',
+    );
   });
 });
 
@@ -173,7 +176,7 @@ describe("a model that repeats one call without end", () => {
       "stopped the tools: the model made the same file_read call 15 times with the same result",
     );
     expect(text).toContain("ran away");
-    expect(text).not.toContain("failed");
+    expect(text).not.toContain("The message failed");
   });
 
   it("leaves alone different calls, and a guard that is off or advisory", async () => {

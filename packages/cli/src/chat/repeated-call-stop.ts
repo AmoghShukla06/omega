@@ -6,6 +6,7 @@
  * told again after every three more. After {@link STOP_AT_NOTICE} notices for one call its tools are taken away and it
  * is asked for the answer: late enough to leave a model that polls something slow alone for a while. Any call or result
  * the turn has not seen before starts the count again, so running one passing check after each of many edits is no loop.
+ * A read refused because it was repeated unchanged counts as the unchanged result it stands for.
  * `OMEGA_TOOL_REPETITION_GUARD=advisory` keeps only the notices, and `off` neither, as in the full-screen chat.
  */
 import { createHash } from "node:crypto";
@@ -15,6 +16,7 @@ import {
   type ToolCall,
   type ToolResult,
 } from "@omega/core";
+import { isRepeatedReadRefusal } from "./exploration-budget.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import {
   resolveToolRepetitionGuardMode,
@@ -42,13 +44,19 @@ export function createRepeatedCallStop(
   const tracker = createToolRepetitionTracker();
   const noticesByCall = new Map<string, number>();
   const seen = new Set<string>();
+  const lastByCall = new Map<string, ToolResult>();
   let stopped: RepeatedCall | undefined;
   return {
     get stopped() {
       return stopped;
     },
-    record(call, result) {
+    record(call, settled) {
       if (mode === "off" || stopped !== undefined) return undefined;
+      const callKey = JSON.stringify([call.name, call.arguments]);
+      const result = isRepeatedReadRefusal(settled)
+        ? (lastByCall.get(callKey) ?? settled)
+        : settled;
+      lastByCall.set(callKey, result);
       const outcome = callOutcome(call, result);
       if (!seen.has(outcome)) {
         seen.add(outcome);
