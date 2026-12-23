@@ -26,7 +26,7 @@ The web-UI example's tool approvals are in-process callbacks, not deployment int
 
 <details><summary>Source</summary>
 
-Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2237-2240`, `sdks/python/omega_client/src/omega_client/__init__.py:873`, `sdks/python/omega_client/src/omega_client/__init__.py:877-884`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:166-176`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115`.
+Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2237-2240`, `sdks/python/omega_client/src/omega_client/__init__.py:873`, `sdks/python/omega_client/src/omega_client/__init__.py:877-884`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:166-176`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:90-119`.
 
 </details>
 
