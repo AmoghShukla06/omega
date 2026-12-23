@@ -826,6 +826,13 @@ describe("the launch refresh on a global npm install", () => {
       expect(found(title), title).toEqual([]);
     chmodSync(live, 0o755);
     expect(found(`omega ${live}`, { ...method, prefix: path.join(root, "gone") })).toEqual([]);
+
+    // The cut may fall inside a letter that takes several bytes, wherever that is.
+    const foreign = path.join(root, "\u65e5\u672c\u8a9e \u{1f600}");
+    mkdirSync(path.join(foreign, "lib/node_modules/@future-agi/omega"), { recursive: true });
+    const title = Buffer.from(`omega ${foreign}`);
+    for (let length = Buffer.byteLength(`omega ${root}/`); length <= title.length; length += 1)
+      expect(found(title.toString("utf8", 0, length), { ...method, prefix: foreign }), String(length)).toEqual([process.ppid]);
   });
 
   it("cannot tell while an omega runs and the session markers cannot be read", (test) => {

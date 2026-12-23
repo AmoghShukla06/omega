@@ -410,7 +410,8 @@ const OMEGA_TITLE = /^omega(-launcher)?$/u;
 function titleNames(command: string, installDir: string): boolean {
   if (!command.startsWith("omega /")) return false;
   try {
-    return realpathSync(installDir).startsWith(command.slice("omega ".length));
+    const shown = command.slice("omega ".length).replace(/\uFFFD+$/u, ""); // the cut may fall inside a letter
+    return realpathSync(installDir).startsWith(shown);
   } catch {
     return false; // nothing installed, so nothing runs from it
   }
