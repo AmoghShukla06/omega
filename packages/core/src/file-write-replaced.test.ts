@@ -11,6 +11,8 @@ import { InMemoryOmegaAuditLogStore } from "./audit-log-store.js";
 import { createManagedRuntimeSandbox } from "./harness-os/managed/agent-loop/sandbox-adapter.js";
 import type { ManagedTaskExecutionContext } from "./harness-os/managed/types.js";
 import { capabilitySet, createSyscallSandboxBroker, createSyscallTable } from "./harness-os/syscall/index.js";
+import { createBaselineBashTools } from "./baseline-bash-tools.js";
+import { sha256Hex } from "./file-write-replaced.js";
 import { createCorePersonalTools } from "./personal-tools.js";
 import { LocalSandbox, createSandbox, createSandboxAntiLeakViolationCollector } from "./sandbox.js";
 import { registerRemoteSandboxProvider } from "./sandbox-remote.js";
@@ -174,5 +176,47 @@ describe("file_write's read of the old file", () => {
     } finally {
       unregister();
     }
+  });
+});
+
+describe("the hash of the old bytes, which a host needs to undo a write from its diff", () => {
+  const evidence = (result: unknown): JsonObject => (result as JsonObject).evidence as JsonObject;
+
+  it("file_write records it, says when the old bytes are not text, and keeps it from the model", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    const latin1 = Buffer.from("caf\u00e9\n", "latin1");
+    await writeFile(path.join(root, "text.md"), "existing notes\n");
+    await writeFile(path.join(root, "latin1.txt"), latin1);
+
+    const text = await write(sandbox, "text.md", CONTENT);
+    expect(evidence(text).previousSha256).toBe(sha256Hex("existing notes\n"));
+    expect(evidence(text)).not.toHaveProperty("previousNotUtf8");
+    const encoded = await write(sandbox, "latin1.txt", CONTENT);
+    expect(evidence(encoded)).toMatchObject({ previousSha256: sha256Hex(latin1), previousNotUtf8: true });
+    expect(evidence(await write(sandbox, "new.md", CONTENT)).previousSha256).toBeNull();
+
+    expect(evidence(fileWrite.projectResultForModel!(encoded))).toEqual({ path: "latin1.txt" });
+  });
+
+  it("file_write records none when it did not see the bytes on disk", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "notes.md"), "existing notes\n");
+    const sandbox = catSandbox(root);
+    expect(evidence(await write(sandbox, "notes.md", CONTENT))).not.toHaveProperty("previousSha256");
+    // cat said "No such file", so the write surely made this one.
+    expect(evidence(await write(sandbox, "new.md", CONTENT)).previousSha256).toBeNull();
+  });
+
+  it("edit_file records it, and keeps it from the model", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "a.txt"), "\ufeffone\r\ntwo\r\n");
+    const edit = createBaselineBashTools().find((tool) => tool.name === "edit_file")!;
+    const result = await edit.execute(
+      { path: "a.txt", oldString: "two", newString: "three" },
+      { sandbox: new LocalSandbox(root) } as ToolExecutionContext
+    );
+    expect(evidence(result).previousSha256).toBe(sha256Hex("\ufeffone\r\ntwo\r\n"));
+    expect(evidence(edit.projectResultForModel!(result))).toEqual({ path: "a.txt", replacements: 1, diff: expect.any(String) });
   });
 });

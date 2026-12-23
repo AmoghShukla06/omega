@@ -9,7 +9,7 @@
       "packages/core/src/elastic-society.ts:481-491": [{ "text": "report(\"elastic_collaborate_error\", { round, error: e instanceof Error ? e.message : String(e) });", "sha": "12023c75651d" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:11-30": [{ "text": "// SCHEMA v2 (Phase 2E.2/2E.4 - evidence-grade hash chain):", "sha": "22025c51d805" }],
       "packages/core/src/personal-tools.ts:1100-1105": [{ "text": "annotations: annotationsForTool(\"file_write\", {", "sha": "8dc6d55441b2" }],
-      "packages/core/src/personal-tools.ts:1433-1446": [{ "text": "const builtIn = getBuiltInPersonalToolByName(toolName);", "sha": "0ba8780845d0" }],
+      "packages/core/src/personal-tools.ts:1434-1447": [{ "text": "const builtIn = getBuiltInPersonalToolByName(toolName);", "sha": "0ba8780845d0" }],
       "packages/core/src/personal-tools.ts:161-169": [{ "text": "tools: [\"file_list\", \"file_read\", \"extract_pdf\", \"extract_spreadsheet\", \"view_image\", \"file_write\", \"file_delete\", \"file_move\"],", "sha": "1d0fb426a5f8" }],
       "packages/core/src/personal-tools.ts:486-490": [{ "text": "annotations: annotationsForTool(\"file_list\", {", "sha": "35334f299af2" }],
       "packages/core/src/personal-tools.ts:597-601": [{ "text": "annotations: annotationsForTool(\"file_read\", {", "sha": "bd85a65869d9" }],

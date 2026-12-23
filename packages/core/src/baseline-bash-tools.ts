@@ -22,7 +22,7 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
-import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
+import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js"; import { sha256Hex } from "./file-write-replaced.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
@@ -531,7 +531,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
     }),
 
     defineTool({
-      name: "edit_file", mutating: true,
+      name: "edit_file", mutating: true, projectResultForModel: withoutEvidenceFields(["previousSha256"]), // for /undo
       description:
         "Replace selected text in a UTF-8 file, preserving the BOM and untouched line endings. " +
         "Pass one oldString/newString, or an `edits` array to apply several hunks in ONE call — the batch is " +
@@ -683,7 +683,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             ...(loose.length > 0
               ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue }
               : {}),
-            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}) },
+            evidence: { path, replacements, ...(diff.length > 0 ? { diff } : {}), previousSha256: sha256Hex(content) },
           };
         });
       },

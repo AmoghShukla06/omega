@@ -1,0 +1,207 @@
+/** /undo and /redo in the full-screen chat for turns whose old bytes it does not hold: real turns, real file tools. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  InMemoryMemoryStore,
+  type JsonObject,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ToolCall,
+} from "@omega/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { TuiEventHandlers } from "./tui/types.js";
+
+const cleanup: Array<() => unknown> = [];
+afterEach(async () => {
+  while (cleanup.length > 0) await cleanup.pop()!();
+});
+
+type Call = readonly [tool: string, input: JsonObject];
+/** Answers `turn N` with the calls of turn N, one at a time. */
+class ScriptedProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  constructor(private readonly turns: readonly (readonly Call[])[]) {}
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (/skeptic|verifier|monitor|critic/u.test(request.agent.id)) {
+      return {
+        content:
+          'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
+      };
+    }
+    const all = JSON.stringify(request.messages);
+    const turn = this.turns
+      .map((_calls, index) => all.includes(`turn ${index + 1}:`))
+      .lastIndexOf(true);
+    const next = (this.turns[turn] ?? []).findIndex(
+      (_call, index) => !all.includes(`call-${turn}-${index}`),
+    );
+    if (all.includes("continuation]") || next < 0) return { content: "FINAL ANSWER: done" };
+    const [tool, input] = this.turns[turn]![next]!;
+    return {
+      content: "",
+      toolCalls: [{ id: `call-${turn}-${next}`, name: tool as ToolCall["name"], arguments: input }],
+    };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = await this.generate(request);
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
+const FULL_ACCESS = ["--dangerously-allow-all-tools"];
+async function chat(
+  files: Record<string, string | Buffer>,
+  turns: readonly (readonly Call[])[],
+  flags: readonly string[],
+) {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-home-"));
+  const workspace = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-ws-"));
+  const prior = process.env.OMEGA_HOME;
+  process.env.OMEGA_HOME = home;
+  cleanup.push(() => {
+    if (prior === undefined) delete process.env.OMEGA_HOME;
+    else process.env.OMEGA_HOME = prior;
+    for (const directory of [home, workspace]) rmSync(directory, { recursive: true, force: true });
+  });
+  for (const [name, content] of Object.entries(files))
+    writeFileSync(path.join(workspace, name), content);
+  recordDirectoryTrustDecision({
+    workspaceRoot: workspace,
+    decision: "trusted",
+    sessionId: "ceremony",
+    env: process.env,
+  });
+  const messages: string[] = [];
+  let settled = 0;
+  const controller = createLiveTuiController({
+    io: {
+      provider: new ScriptedProvider(turns),
+      memory: new InMemoryMemoryStore(),
+      workspace,
+      env: process.env,
+    },
+    args: [
+      "--model",
+      "fixture",
+      "--session",
+      "undo-diff",
+      "--max-retries",
+      "0",
+      "--no-society-auto",
+      ...flags,
+    ],
+    workspaceRoot: workspace,
+  });
+  cleanup.push(() => controller.stop());
+  const nothing = (): void => {};
+  const handlers: TuiEventHandlers = {
+    onMessage: (message) => void messages.push(message.text),
+    onStreamDelta: nothing,
+    onStreamEnd: nothing,
+    onTool: nothing,
+    onThinking: nothing,
+    onStatus: (status) => {
+      if ((status as { settledTurn?: boolean }).settledTurn === true) settled += 1;
+    },
+    onApproval: (request) => void controller.resolveApproval(request.id, "once"),
+    onModelOptions: nothing,
+    onSocietyTree: nothing,
+    onExit: nothing,
+  };
+  await controller.start(handlers);
+  controller.setWorkflowMode?.("direct");
+  for (let turn = 1; turn <= turns.length; turn += 1) {
+    controller.submit(`turn ${turn}: change the files`);
+    await vi.waitFor(() => expect(settled).toBeGreaterThanOrEqual(turn), { timeout: 40_000 });
+  }
+  const say = (run: () => void): string => {
+    const from = messages.length;
+    run();
+    return messages.slice(from).join("\n");
+  };
+  return {
+    undo: () => say(() => controller.undoEdits!()),
+    redo: () => say(() => controller.redoEdits!()),
+    read: (name: string) => readFileSync(path.join(workspace, name)),
+    put: (name: string, content: string) => writeFileSync(path.join(workspace, name), content),
+  };
+}
+const write = (file: string, content: string): Call => ["file_write", { path: file, content }];
+const LATIN1 = Buffer.from("caf\u00e9\nfoo\n", "latin1");
+
+describe("/undo of a turn from its diffs", () => {
+  it("leaves a file alone that it cannot rebuild exactly, names it, and goes on to the turn before", async () => {
+    const { undo, read } = await chat(
+      { "a.txt": LATIN1, "b.txt": "old\n" },
+      [[write("b.txt", "new\n")], [write("a.txt", "caf\ufffd\nbar\n")]],
+      FULL_ACCESS,
+    );
+    expect(undo()).toMatch(
+      /^couldn't undo a\.txt: its old content cannot be rebuilt exactly .*Nothing was changed\. Run \/undo again/u,
+    );
+    expect(read("a.txt").toString()).toBe("caf\ufffd\nbar\n");
+    expect(read("b.txt").toString()).toBe("new\n");
+    expect(undo()).toContain("undid 1 file change");
+    expect(read("b.txt").toString()).toBe("old\n");
+  }, 120_000);
+
+  it("undoes what it can of a turn, /redo puts only that back, and neither writes over a later change", async () => {
+    const { undo, redo, read, put } = await chat(
+      { "a.txt": LATIN1, "b.txt": "one\ntwo\n" },
+      [
+        [
+          write("a.txt", "new\n"),
+          ["edit_file", { path: "b.txt", oldString: "two", newString: "three" }],
+          write("b.txt", "one\nthree\nfour\n"),
+        ],
+      ],
+      FULL_ACCESS,
+    );
+    put("b.txt", "one\nthree\nfour\nmine\n");
+    expect(undo()).toMatch(/^couldn't undo .*b\.txt: the file is not as Omega left it/u);
+    expect(read("b.txt").toString()).toBe("one\nthree\nfour\nmine\n");
+    put("b.txt", "one\nthree\nfour\n");
+    expect(undo()).toMatch(
+      /undid 1 file change .*left alone: a\.txt: its old content cannot be rebuilt/u,
+    );
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual(["new\n", "one\ntwo\n"]);
+    put("b.txt", "mine\n");
+    expect(redo()).toMatch(/^couldn't redo b\.txt: the file is not as Omega left it/u);
+    expect(read("b.txt").toString()).toBe("mine\n");
+    put("b.txt", "one\ntwo\n");
+    expect(redo()).toContain("redid 1 file change");
+    expect([read("a.txt").toString(), read("b.txt").toString()]).toEqual([
+      "new\n",
+      "one\nthree\nfour\n",
+    ]);
+    expect(undo()).toContain("undid 1 file change");
+    expect(read("b.txt").toString()).toBe("one\ntwo\n");
+  }, 120_000);
+
+  it("leaves a file alone whose bytes were dropped from a long history", async () => {
+    const large = Buffer.alloc(17 * 1024 * 1024, Buffer.from("caf\u00e9 au lait\n", "latin1"));
+    const { undo, read } = await chat(
+      { "small.txt": LATIN1, "large.txt": large },
+      [
+        [write("small.txt", "caf\ufffd\nbar\n")],
+        [["file_write", { path: "large.txt", content: "new\n" }]],
+      ],
+      [],
+    );
+    expect(undo()).toContain("restored large.txt");
+    expect(read("large.txt").equals(large)).toBe(true);
+    expect(undo()).toMatch(/^couldn't undo small\.txt: its old content cannot be rebuilt exactly/u);
+    expect(read("small.txt").toString()).toBe("caf\ufffd\nbar\n");
+    expect(undo()).toContain("othing to undo");
+  }, 120_000);
+});

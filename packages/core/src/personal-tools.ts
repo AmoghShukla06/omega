@@ -16,7 +16,7 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, previousContentEvidence, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -1071,7 +1071,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // file. Over existing content the diff's `-` lines are the content the write replaced, which the model never
       // sent, so the result itself says what happened (file-write-replaced.ts). The TUI reads the diff from the
       // ToolResult, which keeps it.
-      projectResultForModel: withoutEvidenceFields(["contentPreview", "diff"]),
+      projectResultForModel: withoutEvidenceFields(["contentPreview", "diff", "previousSha256", "previousNotUtf8"]),
       description:
         "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file " +
         "(PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard " +
@@ -1179,7 +1179,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             evidence: {
               path: filePath,
               contentPreview: truncate(content, 2_000),
-              ...(diff.length > 0 ? { diff } : {})
+              ...(diff.length > 0 ? { diff } : {}),
+              ...previousContentEvidence(before)
             }
           };
         });

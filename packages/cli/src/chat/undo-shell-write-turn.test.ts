@@ -288,7 +288,7 @@ describe("/undo after a turn that wrote files through the shell", () => {
     expect(readFileSync(file, "utf8")).toBe("one\n");
     controller.undoEdits!();
     controller.undoEdits!();
-    expect(messages.at(-1)).toContain("the old content was not UTF-8 text, so nothing was changed");
+    expect(messages.at(-1)).toContain("couldn't undo a.txt: its old content cannot be rebuilt exactly");
     expect(readFileSync(file, "utf8")).toBe("one\n");
   }, 90_000);
 });

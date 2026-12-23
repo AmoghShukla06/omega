@@ -298,34 +298,7 @@ import {
   responseScopeFidelityRevisionInstruction,
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
-/** Apply (or reverse with `-R`) a batch of unified diffs via `git apply` in `cwd` (UI-G1 undo/redo). Reverting
- *  applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts. A diff is text:
- *  it cannot give back removed lines that were not UTF-8 (each such byte is U+FFFD in it), so that file is left alone. */
-function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean): { applied: number; failed: number; notText: number } {
-  let applied = 0;
-  let notText = 0;
-  let failed = 0;
-  const ordered = reverse ? [...diffs].reverse() : [...diffs];
-  for (const diff of ordered) {
-    if (reverse && /^-.*\ufffd/mu.test(diff)) {
-      notText += 1;
-      continue;
-    }
-    try {
-      // `git apply` requires the patch to END with a newline (the stored diff omits it so the card renders clean).
-      execFileSync("git", ["apply", ...(reverse ? ["-R"] : []), "--recount", "-"], {
-        cwd,
-        input: diff.endsWith("\n") ? diff : `${diff}\n`,
-        stdio: ["pipe", "ignore", "ignore"],
-        timeout: 5_000
-      });
-      applied += 1;
-    } catch {
-      failed += 1;
-    }
-  }
-  return { applied, failed, notText };
-}
+import { describeLeftFiles, diffEditOf, redoDiffFiles, undoDiffTurn, type DiffEdit, type DiffTurn, type UndoneFile } from "../edit-diff-undo.js";
 import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
 import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
 import { setMcpSecret } from "../mcp-secrets.js";
@@ -753,7 +726,7 @@ import type {
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
-import { evidenceDiff, previewToolResult } from "./tool-output-preview.js";
+import { previewToolResult } from "./tool-output-preview.js";
 import { approvalFromLocalGate } from "./components/approval-default-tier.js";
 
 export interface GovernedProcessLifetimeRow extends PsProcessRow {
@@ -2102,8 +2075,8 @@ const MAX_TUI_UNDO_ENTRIES = 100;
 const MAX_TUI_STRUCTURED_EDIT_UNDO_CHARS = 16 * 1024 * 1024;
 
 function pushBoundedUndoEntry(
-  stack: Array<{ readonly turn: number; readonly diffs: string[] }>,
-  entry: { readonly turn: number; readonly diffs: string[] },
+  stack: DiffTurn[],
+  entry: DiffTurn,
 ): void {
   stack.push(entry);
   if (stack.length > MAX_TUI_UNDO_ENTRIES) {
@@ -5092,11 +5065,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // remains a live/recovery trace only; the runtime's accepted RunOutput is the sole final-answer authority.
   let uiSettledLen = 0;
   // UI-G1 — undo/redo of FILE changes. We reuse the per-edit `evidence.diff` (UI-G5) the tools already emit:
-  // accumulate this turn's diffs, snapshot them as one undo entry at settle, and reverse-apply with `git apply -R`
-  // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
-  let turnDiffs: string[] = [];
-  const undoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
-  const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
+  // accumulate this turn's diffs, snapshot them as one undo entry at settle, and rebuild the old files from them on
+  // /undo (edit-diff-undo.ts).
+  let turnDiffs: DiffEdit[] = [];
+  const undoStack: DiffTurn[] = [];
+  const redoStack: Array<{ readonly turn: number; readonly files: readonly UndoneFile[] }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
   let structuredEditUndoTrimmed = 0;
@@ -9029,11 +9002,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 toolCallId: result.id,
                 content: JSON.stringify(result.content) ?? "",
               });
-              // UI-G1: capture this edit's diff (if the tool emitted one) for /undo.
-              if (result.ok !== false) {
-                const editDiff = evidenceDiff(result.content);
-                if (editDiff !== undefined) { turnDiffs.push(editDiff); }
-              }
+              // UI-G1: capture this edit (its diff, and the hash of the old file) for /undo.
+              const diffEdit = diffEditOf(result);
+              if (diffEdit !== undefined) { turnDiffs.push(diffEdit); }
               const start = toolStart.get(id);
               const settledAt = toolSettledAt.get(id) ?? Date.now();
               const elapsedMs = start !== undefined
@@ -12589,7 +12560,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
-          if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
+          if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, edits: [...turnDiffs] }); redoStack.length = 0; }
           const turnShellWrites = extractShellWrittenFilesFromToolResults(out?.toolResults, options.workspaceRoot);
           if (turnShellWrites.length > 0) {
             const structuredEnd = structuredEditUndoCursor();
@@ -14338,18 +14309,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         return;
       }
-      const entry = undoStack.pop();
+      // A turn with nothing left to undo is passed over: its edits were undone from the bytes, or changed nothing.
+      let entry = undoStack.pop();
+      let r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot);
+      while (r !== undefined && r.undone.length === 0 && r.left.length === 0) {
+        entry = undoStack.pop();
+        r = entry === undefined ? undefined : undoDiffTurn(entry, options.workspaceRoot);
+      }
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
-      if (r.applied > 0) {
-        redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""}${r.notText > 0 ? ` (${r.notText} left alone — the old content was not UTF-8 text)` : ""} · /redo to restore${shellNote}` });
-      } else if (r.notText > 0 && r.failed === 0) {
-        handlers?.onMessage({ id, role: "system", text: "couldn't undo the last turn: the old content was not UTF-8 text, so nothing was changed. Run /undo again for the turn before it." });
+      if (entry === undefined || r === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
+      const left = describeLeftFiles(r.left);
+      if (r.undone.length > 0) {
+        redoStack.push({ turn: entry.turn, files: r.undone });
+        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.undone.length} file change${r.undone.length === 1 ? "" : "s"} from the last turn${left === "" ? "" : ` (left alone: ${left})`} · /redo to restore${shellNote}` });
+      } else if (r.left.some((file) => file.retry)) {
+        undoStack.push(entry); // nothing was changed → keep the entry so the user can retry
+        handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed${shellNote}` });
       } else {
-        undoStack.push(entry); // nothing applied → keep the entry so the user can retry
-        handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
+        handlers?.onMessage({ id, role: "system", text: `couldn't undo ${left}. Nothing was changed. Run /undo again for the turn before it${shellNote}` });
       }
     },
     redoEdits() {
@@ -14370,13 +14347,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
-      if (r.applied > 0) {
-        undoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.applied} file change${r.applied === 1 ? "" : "s"}${r.failed > 0 ? ` (${r.failed} couldn't be reapplied)` : ""}` });
+      const r = redoDiffFiles(entry.files, options.workspaceRoot);
+      const left = describeLeftFiles(r.left);
+      if (r.redone.length > 0) {
+        undoStack.push({ turn: entry.turn, edits: r.redone.flatMap((file) => file.edits) });
+        handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.redone.length} file change${r.redone.length === 1 ? "" : "s"}${left === "" ? "" : ` (left alone: ${left})`}` });
       } else {
         redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: "couldn't redo — the files changed since" });
+        handlers?.onMessage({ id, role: "system", text: `couldn't redo ${left}. Nothing was changed` });
       }
     },
 

@@ -10,6 +10,7 @@
  * bytes, they are read raw, so `previousBytes` and `unchanged` describe the file on disk, not a decoding that
  * replaced invalid bytes or dropped a byte order mark.
  */
+import { createHash } from "node:crypto";
 import type { JsonObject, Sandbox } from "./types.js";
 
 /**
@@ -123,10 +124,24 @@ export function appendRefusal(filePath: string, before: FileBeforeWrite): string
     const why = before.why.split("\n", 1)[0]!.trim().slice(0, 300).replace(/\.$/u, "");
     return `${cannot} it could not be read first${why === "" ? "" : `: ${why}`}. Nothing was written.`;
   }
-  // Latin-1 and UTF-16 bytes, for example, decode to U+FFFD, which does not encode back to them.
-  const exact = before.fromText === true ? !before.text.includes("\u{fffd}") : Buffer.from(before.text, "utf8").equals(before.bytes);
-  return exact ? undefined : `${cannot} it is not UTF-8 text. The file was not changed. Append with a command or script that writes the file's own encoding.`;
+  return isUtf8(before) ? undefined : `${cannot} it is not UTF-8 text. The file was not changed. Append with a command or script that writes the file's own encoding.`;
 }
+
+/** Latin-1 and UTF-16 bytes, for example, decode to U+FFFD, which does not encode back to them. */
+const isUtf8 = (before: Extract<FileBeforeWrite, { state: "read" }>): boolean =>
+  before.fromText === true ? !before.text.includes("\u{fffd}") : Buffer.from(before.text, "utf8").equals(before.bytes);
+
+/**
+ * What a host needs to undo a write from its diff: `previousSha256`, the hash of the file's old bytes, or null when no
+ * file was there, and `previousNotUtf8` when the diff, which is text, cannot give those bytes back. Neither when the
+ * read did not show the bytes on disk. For the host only: the model's copy of the result leaves them out.
+ */
+export function previousContentEvidence(before: FileBeforeWrite): JsonObject {
+  if (before.state === "absent") return before.proven ? { previousSha256: null } : {};
+  if (before.state === "unreadable" || before.fromText === true) return {};
+  return { previousSha256: sha256Hex(before.bytes), ...(isUtf8(before) ? {} : { previousNotUtf8: true }) };
+}
+export const sha256Hex = (content: string | Uint8Array): string => createHash("sha256").update(content).digest("hex");
 
 /**
  * The result fields for what the write did to what was there: `replaced`, with `previousBytes` when the old file

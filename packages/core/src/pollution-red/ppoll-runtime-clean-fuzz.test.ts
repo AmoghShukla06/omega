@@ -60,7 +60,9 @@ const DIGESTS: Record<string, string> = {
   // toolInputs lines (all edit_file: i=204, 208, 264 missing edits[0].oldString; i=231, 240 missing oldString; i=232
   // missing newString, which previously silently deleted "alpha" with ok:true and now fails closed) and 6 of 275 shapes
   // lines (all edit_file: i=4, 32, 44, 83 missing oldString/both; i=82, 109 missing newString). Before: 17d74e9e, 4e21d1f7.
-  toolInputs: "a8bca10b6dcd299751a52251e72a32e7b95f72dee172e2b09224505667d4999c",
+  // Re-recorded for the hash /undo checks: 2 of 300 toolInputs lines (i=87, 268, file_write) and 3 of 275 shapes lines
+  // (edit_file) differ only by the added `previousSha256` in the evidence. Before: a8bca10b, e7993c5a.
+  toolInputs: "356b2ec39d7b17f50c1dc7317fe94b33e38ce1491bb4f07d32789a7e16a42fc9",
   runIdentity: "85adf0c8358e932a525e68d765e75ccaf9267c36dd0359b4285d3b6e75c6fe96",
   // Lead ruling 192 (PPOLL-DECLARED): `shapes` is the family's lines whose values no get-trap-only Proxy holds (275 of
   // 360). Its digest, printed from 02d2b5c89's lines, is unchanged; all 360 lines there digest to the 9df6c08e... this
@@ -69,7 +71,7 @@ const DIGESTS: Record<string, string> = {
   // Re-pinned at the 4cd port (orchestrator, B1 checkpoint): these 275 lines sit on port 4b's re-recorded family, and
   // exactly 2 of them (i=29 and i=88, both fetch_url) differ from 02d2b5c89's, carrying port 4a's fetch_url outcome.
   // Both cited: port 4b's re-recording 21d289086f, and port 4a's fetch_url change (L02-F01, in 7368f77b2).
-  shapes: "e7993c5a0728d115bcfe4544226c57424a847d5135ecaf1937de0a344c013768",
+  shapes: "6919aafc33a3908bf785f8bf4560b5e43655d3192dae30bda40d66abc0f8f38f",
   // Re-recorded for the versioned web_fetch contract: 64 of 160 lines differ only by the added
   // `"protocol":"omega-web-fetch/v1"` and stable `code` fields, and 2 invalid-query lines by the
   // `web_fetch:` (no longer `web_fetch failed:`) prefix. Every other line is unchanged. Before: 1de39004.
