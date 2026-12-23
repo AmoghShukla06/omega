@@ -201,9 +201,13 @@ describe("a question that comes up while the chat starts", () => {
         ),
     };
   };
-  it("is answered only by what is typed after it is shown", async () => {
+  it.each([
+    ["a line with its Enter", ["y\n"]],
+    ["a line key by key", ["y", "\r"]],
+    ["a line, and the start of the next", ["y\r", "y"]],
+  ])("is answered only by what is typed after it is shown: %s", async (_what, early) => {
     const card = ask();
-    await card.send("y\r", "y");
+    await card.send(...early);
     card.open();
     await vi.waitFor(() => expect(card.output()).toContain("Start it? [y/N] "));
     await pause(300);
@@ -212,6 +216,7 @@ describe("a question that comes up while the chat starts", () => {
     await card.send("n\r");
     await vi.waitFor(() => expect(card.answer()).toBe("n"));
   });
+
   it("is not answered when Ctrl-C was pressed before it", async () => {
     const card = ask();
     await card.send("\u0003");

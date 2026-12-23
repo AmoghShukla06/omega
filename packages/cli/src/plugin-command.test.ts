@@ -291,6 +291,61 @@ describe("omega plugins add", () => {
     expect(readPluginRegistry(h.env).plugins).toEqual([]);
   });
 
+  it("puts the whole command on a small screen before a yes counts", async () => {
+    const script = Array.from({ length: 60 }, (_, index) => `echo step-${index}`).join("\n");
+    const root = writePlugin({
+      config: [],
+      description: "Counts words.\u001b[2J",
+      contributes: { mcpServers: [{ name: "wordcount", command: "sh", args: ["-c", script] }] }
+    });
+    const h = harness();
+    const { confirm: _drop, ...io } = h.io;
+    const asked: string[] = [];
+    const add = (answer: string) => pluginCommand(["add", root], {
+      ...io,
+      isTty: true,
+      screen: { rows: 24, columns: 100 },
+      readAnswer: async (question) => {
+        asked.push(question);
+        const last = question.startsWith("Install acme.wordcount@1.0.0?");
+        expect(h.out().includes("echo step-59")).toBe(last);
+        return last ? "y" : answer;
+      }
+    });
+    expect(await add("n")).toBe(1);
+    expect(asked).toHaveLength(1);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("installs only the files that were shown", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "set-for-this-test" });
+    const changed = async (file: string, text: string) => pluginCommand(["add", root], {
+      ...h.io,
+      confirm: async () => { writeFileSync(path.join(root, file), text); return true; }
+    });
+    expect(await changed("server.mjs", "// another server\n")).toBe(1);
+    const manifest = readFileSync(path.join(root, "omega.plugin.json"), "utf8");
+    expect(await changed("omega.plugin.json", manifest.replace("./server.mjs", "./server.mjs --all"))).toBe(1);
+    expect(h.out()).toContain("changed while the question was open");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+    expect(await pluginCommand(["add", writePlugin()], h.io)).toBe(0);
+  });
+
+  it("says what a plugin runs when it is switched on, and when its files are not the installed ones", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "set-for-this-test" });
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    const before = h.out().length;
+    expect(await pluginCommand(["enable", "acme.wordcount"], h.io)).toBe(0);
+    expect(h.out().slice(before)).toContain("acme.wordcount runs:\n    acme.wordcount.wordcount:  node ./server.mjs\n");
+    expect(h.out().slice(before)).not.toContain("Status:");
+    writeFileSync(path.join(root, "server.mjs"), "// another server\n");
+    await pluginCommand(["disable", "acme.wordcount"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], h.io);
+    expect(h.out().slice(before)).toMatch(/Status: .*omega plugins add/u);
+  });
+
   it("surfaces contribution points it will NOT load rather than ignoring them", async () => {
     const root = writePlugin({
       contributes: {

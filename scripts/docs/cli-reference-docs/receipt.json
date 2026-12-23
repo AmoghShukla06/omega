@@ -1,6 +1,5 @@
 {
   "flags": {
-    "--last": "Accepted, and changes nothing: a receipt always covers the uncommitted files of the git work tree and the evidence file.",
     "--out": {
       "summary": "The file to write the receipt to.",
       "default": ".omega/session-receipt.json"

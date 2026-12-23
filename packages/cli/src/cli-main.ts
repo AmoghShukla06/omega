@@ -10282,9 +10282,9 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
-  omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
+  omega receipt [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
   omega receipt verify .omega/session-receipt.json [--json]
-  omega receipt create [--last] [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
+  omega receipt create [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
   omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]

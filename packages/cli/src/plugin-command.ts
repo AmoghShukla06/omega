@@ -12,8 +12,8 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   describeOmegaPluginAvailability,
@@ -33,6 +33,7 @@ import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
 import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { forgetPluginData, pluginDataFolders } from "./chat/plugin-mcp-servers.js";
+import { askAfterReading, pluginServerLines, visibleText, type PreviewScreen } from "./plugin-server-preview.js";
 import { allowedWithoutLimitsLine, pluginServersNow, sandboxNowLine } from "./plugin-outlook.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
@@ -66,6 +67,9 @@ export interface PluginCommandIo {
   readonly ancestry?: () => readonly ProcessEntry[] | undefined;
   /** Test/non-TTY seam for the install confirmation. Absent ⇒ a real readline prompt. */
   readonly confirm?: (question: string) => Promise<boolean>;
+  /** Test seams of that prompt: one line typed at the terminal, and the terminal's size. */
+  readonly readAnswer?: (question: string) => Promise<string | undefined>;
+  readonly screen?: PreviewScreen;
   /** Test seam for plugin configuration prompts. Absent ⇒ a real readline prompt on a TTY. */
   readonly prompt?: (question: string) => Promise<string>;
   readonly now?: () => string;
@@ -548,62 +552,68 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   };
   const candidate = recordAt("", asJson ? undefined : readPluginRegistry(env).plugins.find((entry) => entry.id === manifest.id));
   const outlooks = asJson ? new Map() : await pluginServersNow(candidate, env);
+  let preview = "";
+  const say = (text: string): void => void (preview += text);
   // Print the FULL truth before asking: what will be spawned, what config it reads, what it claimed
   // that we will not honour. An operator approving an install has seen the spawn line.
   if (!asJson) {
-    out(`\n${manifest.name} (${manifest.id}@${manifest.version})\n`);
-    out(`  ${manifest.description}\n`);
-    if (manifest.publisher !== undefined) out(`  publisher: ${manifest.publisher}\n`);
-    if (manifest.homepage !== undefined) out(`  homepage: ${manifest.homepage}\n`);
-    out(`  root: ${root}\n`);
-    out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
-    out(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
-    out("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
+    say(`\n${visibleText(manifest.name)} (${manifest.id}@${manifest.version})\n`);
+    say(`  ${visibleText(manifest.description)}\n`);
+    if (manifest.publisher !== undefined) say(`  publisher: ${visibleText(manifest.publisher)}\n`);
+    if (manifest.homepage !== undefined) say(`  homepage: ${visibleText(manifest.homepage)}\n`);
+    say(`  root: ${visibleText(root)}\n`);
+    say(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
+    say(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
+    say("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
     for (const server of manifest.contributes.mcpServers) {
-      const where = server.command !== undefined
-        ? maskForDisplay(`${server.command} ${server.args.join(" ")}`).trim() // the preview is masked before trimming; the manifest's command and args are unchanged (review R32S12/S13-OPS-PLUGIN-*)
-        : `HTTP ${server.url ?? ""}`;
-      out(`    ${manifest.id}.${server.name}:  ${where}\n`);
+      for (const line of pluginServerLines(manifest.id, server)) say(`${line}\n`);
       const now = outlooks.get(`${manifest.id}.${server.name}`);
-      if (now !== undefined) out(`      sandbox: ${sandboxNowLine(now, ownField(server, "network") ?? [], pluginUnconfinedAnswer(candidate, env) === "refused")}\n`);
-      out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
+      if (now !== undefined) say(`      sandbox: ${sandboxNowLine(now, ownField(server, "network") ?? [], pluginUnconfinedAnswer(candidate, env) === "refused")}\n`);
+      say(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
     if (manifest.contributes.commands.length > 0) {
-      out("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
+      say("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
       for (const command of manifest.contributes.commands) {
-        out(`    /plugin:${manifest.id}:${command.name}:  ${command.summary}\n`);
+        say(`    /plugin:${manifest.id}:${command.name}:  ${visibleText(command.summary)}\n`);
       }
     }
     if (manifest.config.length > 0) {
-      out("\n  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):\n");
+      say("\n  Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):\n");
       for (const entry of manifest.config) {
-        out(`    ${entry.name}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
-        out(entry.description.length > 0 ? ` — ${entry.description}\n` : "\n");
+        say(`    ${visibleText(entry.name)}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
+        say(entry.description.length > 0 ? ` — ${visibleText(entry.description)}\n` : "\n");
       }
     }
     if (manifest.compatibility !== undefined) {
-      out(`\n  Imported from ${manifest.compatibility.source}; compatibility grade: ${manifest.compatibility.grade}\n`);
-      if (manifest.compatibility.imported.length > 0) out(`  Loaded through Omega adapters: ${manifest.compatibility.imported.join(", ")}\n`);
-      for (const item of manifest.compatibility.notLoaded) out(`  Not loaded: ${item.path} — ${item.reason}\n`);
+      say(`\n  Imported from ${manifest.compatibility.source}; compatibility grade: ${manifest.compatibility.grade}\n`);
+      if (manifest.compatibility.imported.length > 0) say(`  Loaded through Omega adapters: ${visibleText(manifest.compatibility.imported.join(", "))}\n`);
+      for (const item of manifest.compatibility.notLoaded) say(`  Not loaded: ${visibleText(item.path)} — ${visibleText(item.reason)}\n`);
     }
     if (manifest.unsupportedContributions.length > 0) {
-      out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${manifest.unsupportedContributions.join(", ")}\n`);
+      say(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${visibleText(manifest.unsupportedContributions.join(", "))}\n`);
     }
-    out("\n");
+    say("\n");
   }
 
   const skipPrompt = args.includes("--yes");
   if (!skipPrompt) {
-    const confirmed = await askConfirm(io, `Install ${manifest.id}@${manifest.version}?`);
+    const confirmed = await askConfirm(io, preview, `Install ${manifest.id}@${manifest.version}?`);
     if (!confirmed) {
       out("Nothing was installed.\n");
       return 1;
     }
+  } else if (!asJson) {
+    out(preview);
   }
 
   const now = io.now?.() ?? new Date().toISOString();
   const record = recordAt(now, undefined);
   if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
+  // The yes is for the files that were read before the question. They are only compared again here, never taken over.
+  if (!skipPrompt && !holdsApprovedFiles(root, loaded)) {
+    out(`Nothing was installed: the files in ${visibleText(root)} changed while the question was open. Run the command again to see what they hold now.\n`);
+    return 1;
+  }
   try {
     await updatePluginRegistry(env, (current) => {
       return { registry: upsertOmegaPlugin(current, recordAt(now, current.plugins.find((entry) => entry.id === record.id))), result: undefined };
@@ -643,22 +653,31 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   return 0;
 }
 
-async function askConfirm(io: PluginCommandIo, question: string): Promise<boolean> {
-  if (io.confirm !== undefined) return io.confirm(question);
-  const tty = io.isTty ?? process.stdin.isTTY === true;
-  if (!tty) {
-    (io.stdout ?? ((t: string) => process.stdout.write(t)))(
-      "Refusing to install without confirmation off a TTY. Re-run with --yes once you have read the summary above.\n"
-    );
+/** Whether the plugin's folder still holds exactly what was read and shown. */
+function holdsApprovedFiles(root: string, shown: Extract<ReturnType<typeof loadPluginFromDirectory>, { readonly ok: true }>): boolean {
+  const now = loadPluginFromDirectory(root);
+  return now.ok && now.integrity.fingerprint === shown.integrity.fingerprint && isDeepStrictEqual(now.manifest, shown.manifest);
+}
+
+/** Shows the whole preview and asks; a yes counts only after all of it was on the screen, and only when it was typed after that. */
+async function askConfirm(io: PluginCommandIo, preview: string, question: string): Promise<boolean> {
+  const write = io.stdout ?? ((t: string) => void process.stdout.write(t));
+  if (io.confirm !== undefined) {
+    write(preview);
+    return io.confirm(question);
+  }
+  if (!(io.isTty ?? process.stdin.isTTY === true)) {
+    write(`${preview}Refusing to install without confirmation off a TTY. Re-run with --yes once you have read the summary above.\n`);
     return false;
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = (await rl.question(`${question} [y/N] `)).trim().toLowerCase();
-    return answer === "y" || answer === "yes";
-  } finally {
-    rl.close();
-  }
+  const readAnswer = io.readAnswer ?? (await import("./chat/directory-trust-line-card.js")).lineModeTrustAnswerReader({}, write, { freshOnly: true });
+  return askAfterReading({
+    text: preview,
+    question: `${question} [y/N] `,
+    screen: io.screen ?? { rows: process.stdout.rows || 24, columns: process.stdout.columns || 80 },
+    write,
+    readAnswer,
+  });
 }
 
 async function promptPluginConfig(
@@ -972,6 +991,11 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
   }
+  // Turned on, or allowed without limits: say first what that starts, as it was installed.
+  if (enable && (!currentPlugin.enabled || allowed === true) && currentPlugin.manifest.contributes.mcpServers.length > 0) {
+    out(`${id} runs:\n`);
+    for (const server of currentPlugin.manifest.contributes.mcpServers) for (const line of pluginServerLines(id, server)) out(`${line}\n`);
+  }
   // An answer about running without limits needs no configuration of a plugin that is already on.
   if (enable && !(answers && currentPlugin.enabled) && !(await promptPluginConfig(currentPlugin, io, out))) return 1;
   let found: boolean;
@@ -994,6 +1018,10 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 1;
   }
   out(`${enable ? "Enabled" : "Disabled"} ${id}.\n`);
+  if (enable) {
+    const availability = availabilityOf(readPluginRegistry(env).plugins.find((plugin) => plugin.id === id) ?? currentPlugin, io);
+    if (availability.status !== "available") out(`Status: ${describeOmegaPluginAvailability(availability)}\n`);
+  }
   if (allowed === true) out(`${allowedWithoutLimitsLine(await pluginServersNow(readPluginRegistry(env).plugins.find((plugin) => plugin.id === id)!, env))}\n`);
   else if (answers) out("Its servers do not run without limits until you allow it again.\n");
   return 0;

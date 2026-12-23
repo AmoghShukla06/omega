@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { execFile } from "node:child_process";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import path from "node:path";
 import {
@@ -37,13 +37,20 @@ export async function receiptCommand(args: readonly string[], io: ReceiptIo = {}
   // A bare `omega receipt`, or one that starts with a flag (`--out r.json`, `--json`), creates a receipt.
   if (command !== undefined && command !== "create" && !command.startsWith("-")) {
     throw new Error(
-      `Unknown receipt command: ${command}. Use 'omega receipt [--last]' or 'omega receipt verify <file>'.`,
+      `Unknown receipt command: ${command}. Use 'omega receipt' or 'omega receipt verify <file>'.`,
     );
   }
   return createReceipt(args, io);
 }
 
+const CREATE_FLAGS = ["--json", "--out", "--events-file", "--mcp-file", "--skill-file"];
+
 async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<number> {
+  const unknown = args.filter((arg) => arg.startsWith("--") && !CREATE_FLAGS.includes(arg));
+  if (unknown.length > 0)
+    throw new Error(
+      `Unknown option for omega receipt: ${unknown.join(", ")}. It takes ${CREATE_FLAGS.join(", ")}.`,
+    );
   const env = io.env ?? process.env;
   const cwd = path.resolve(io.cwd ?? process.cwd());
   const eventsPath =
@@ -51,7 +58,8 @@ async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
     env.OMEGA_SESSION_RECEIPT_EVENTS ??
     path.join(".omega", "session-events.json");
   const events = await readEvidenceFile(path.resolve(cwd, eventsPath));
-  const subject = await changedFileSubjects(cwd);
+  const outputPath = path.resolve(cwd, valueAfter(args, "--out") ?? DEFAULT_RECEIPT_FILE);
+  const subject = await changedFileSubjects(cwd, outputPath);
   const managedSettings = loadManagedSettings(env);
   const managedSettingsSha256 =
     managedSettings.sourcePath === undefined ? null : await digestFile(managedSettings.sourcePath);
@@ -61,7 +69,7 @@ async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
       sessionId:
         stringValue(events === undefined ? undefined : ownField(events, "sessionId")) ??
         env.OMEGA_SESSION_ID ??
-        "last-session",
+        "not-recorded",
       generatedAt: new Date().toISOString(),
       commands: commandsFrom(events, env),
       egressDecisions: await egressFrom(events, cwd),
@@ -91,7 +99,6 @@ async function createReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
     return 1;
   }
   const receipt = signOmegaSessionReceipt(input, key);
-  const outputPath = path.resolve(cwd, valueAfter(args, "--out") ?? DEFAULT_RECEIPT_FILE);
   await writeJsonAtomic(outputPath, receipt);
 
   if (args.includes("--json")) {
@@ -126,12 +133,22 @@ async function verifyReceipt(args: readonly string[], io: ReceiptIo): Promise<nu
   return verification.ok ? 0 : 1;
 }
 
-async function changedFileSubjects(cwd: string): Promise<OmegaSessionReceiptInput["subject"]> {
+/** The uncommitted files of the work tree, without the file this receipt is written to: an earlier receipt there is no change of the work. */
+async function changedFileSubjects(
+  cwd: string,
+  receiptPath: string,
+): Promise<OmegaSessionReceiptInput["subject"]> {
   // Git names changed files from the worktree root, raw and NUL-separated (`-z`), whatever directory this runs in.
   const top = (await git(cwd, ["rev-parse", "--show-toplevel"], "\n"))[0] ?? cwd;
   const output = await git(top, ["diff", "-z", "--name-only", "--diff-filter=ACMR", "HEAD", "--"]);
   const untracked = await git(top, ["ls-files", "-z", "--others", "--exclude-standard"]);
-  const paths = [...new Set([...output, ...untracked])];
+  const ownFile = await realpath(receiptPath).catch(() => receiptPath);
+  const paths: string[] = [];
+  for (const relative of new Set([...output, ...untracked])) {
+    const file = path.resolve(top, relative);
+    if (file !== receiptPath && (await realpath(file).catch(() => file)) !== ownFile)
+      paths.push(relative);
+  }
   if (paths.length === 0)
     throw new Error("omega receipt found no changed files in the current git worktree");
   return Promise.all(
@@ -194,10 +211,11 @@ function commandsFrom(
       },
     ];
   });
-  if (fromFile.length > 0) return fromFile;
+  // Without a record of the session's commands the list is empty: this command is not one of them.
+  if (fromFile.length > 0 || env.OMEGA_CURRENT_COMMAND === undefined) return fromFile;
   return [
     {
-      command: env.OMEGA_CURRENT_COMMAND ?? "omega receipt",
+      command: env.OMEGA_CURRENT_COMMAND,
       sandboxMode: env.OMEGA_SANDBOX_MODE ?? "unknown",
       ...(env.OMEGA_PROFILE !== undefined ? { profile: env.OMEGA_PROFILE } : {}),
     },
@@ -369,7 +387,7 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
 }
 
 function helpText(): string {
-  return `omega receipt\n\nCommands:\n  omega receipt [--last] [--out <file>] [--events-file <file>] [--mcp-file <file>] [--skill-file <file>] [--json]\n  omega receipt verify <receipt.json> [--json]\n\nCreates a portable in-toto Statement v1 signed by a machine-local Ed25519 key. The receipt includes changed-file digests and available session evidence; verification needs only the public key embedded in the receipt.\n`;
+  return `omega receipt\n\nCommands:\n  omega receipt [--out <file>] [--events-file <file>] [--mcp-file <file>] [--skill-file <file>] [--json]\n  omega receipt verify <receipt.json> [--json]\n\nCreates a portable in-toto Statement v1 signed by a machine-local Ed25519 key. The receipt holds the digests of the uncommitted files in the git work tree and what the evidence file you give it says; verification needs only the public key embedded in the receipt.\n`;
 }
 
 function positional(args: readonly string[]): string[] {

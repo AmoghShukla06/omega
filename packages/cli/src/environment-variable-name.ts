@@ -987,3 +987,8 @@ function isPrintableAsciiOnly(text: string): boolean {
   }
   return true;
 }
+
+/** `text`, a complete text, with the values this process knows masked (credential-named environment values and saved keys, every spelling); no shape is looked for. */
+export function maskKnownValues(text: string): string {
+  return completeTextMasked((part) => maskAsBoundary(part, true), text, ECHO_PREFIX_FLOOR);
+}

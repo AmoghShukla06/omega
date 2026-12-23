@@ -38,17 +38,7 @@ describe("receipt CLI command", () => {
 
       const outputChunks: string[] = [];
       const code = await receiptCommand(
-        [
-          "--last",
-          "--out",
-          output,
-          "--events-file",
-          events,
-          "--mcp-file",
-          mcp,
-          "--skill-file",
-          skill,
-        ],
+        ["--out", output, "--events-file", events, "--mcp-file", mcp, "--skill-file", skill],
         {
           cwd: root,
           env: { ...process.env, OMEGA_HOME: home },
@@ -104,6 +94,38 @@ describe("receipt CLI command", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  it("lists neither itself nor its own file, and takes no option it does not know", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-receipt-self-"));
+    const home = await mkdtemp(path.join(tmpdir(), "omega-receipt-self-home-"));
+    const { OMEGA_CURRENT_COMMAND: _command, OMEGA_SESSION_ID: _session, ...env } = process.env;
+    const create = async (...args: string[]) => {
+      const code = await receiptCommand(["create", ...args], {
+        cwd: root,
+        env: { ...env, OMEGA_HOME: home },
+        stdout: { write: (): void => undefined },
+      });
+      expect(code).toBe(0);
+      return JSON.parse(await readFile(path.join(root, ".omega/session-receipt.json"), "utf8"));
+    };
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      execFileSync(
+        "git",
+        ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "x", "--allow-empty"],
+        { cwd: root },
+      );
+      await writeFile(path.join(root, "changed.txt"), "after\n", "utf8");
+      await create();
+      const receipt = await create();
+      expect(receipt.subject.map((item: { name: string }) => item.name)).toEqual(["changed.txt"]);
+      expect(receipt.predicate).toMatchObject({ sessionId: "not-recorded", commands: [] });
+      await expect(create("--last")).rejects.toThrow("Unknown option for omega receipt: --last");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a corrupt or unreadable signing key and never replaces it", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-receipt-key-"));
     // The Omega home sits outside the git worktree, so the receipt's changed files never include the key.
