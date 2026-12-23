@@ -10,6 +10,7 @@
  *     node scripts/docs/run-snippets.mjs                  # run every examples/docs/**\/*.test.ts (exit 1 on any failure)
  *     node scripts/docs/run-snippets.mjs --only get-started
  *     node scripts/docs/run-snippets.mjs --jobs 2 --verbose
+ *     node scripts/docs/run-snippets.mjs --shard 2/5     # one CI job's part of the test files; the parts together run them all
  *     node scripts/docs/run-snippets.mjs --results snippets.json   # also write one result per test file
  *     node scripts/docs/run-snippets.mjs --list           # the snippet -> test map as JSON (for the include-tested gate)
  *     node scripts/docs/run-snippets.mjs --typecheck      # tsc --noEmit over examples/docs (blocking), and the
@@ -40,6 +41,7 @@ import { availableParallelism, cpus } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expectedTsconfigPaths } from "../../examples/docs/_shared/workspace-resolve.mjs";
+import { parseShard, shardOf } from "../lib/shard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DEFAULT_DIR = join(REPO, "examples/docs");
@@ -221,19 +223,20 @@ async function pool(items, jobs, worker) {
   return results;
 }
 
-async function runTests({ dir, only, jobs, verbose, resultsFile }) {
+async function runTests({ dir, only, shard, jobs, verbose, resultsFile }) {
   const found = discover(dir);
   const located = [
     ...configProblems(dir).map((p) => ({ ...p, path: join(dir, "tsconfig.json") })),
     ...found.problems.map((p) => ({ ...p, path: join(dir, p.file) }))
   ];
-  const problems = located.filter((p) => only === undefined || p.file.includes(only));
-  const tests = found.tests.filter((file) => only === undefined || file.includes(only));
+  // A problem belongs to no test file, so the first part reports it.
+  const problems = shard !== undefined && shard.index > 1 ? [] : located.filter((p) => only === undefined || p.file.includes(only));
+  const tests = shardOf(found.tests.filter((file) => only === undefined || file.includes(only)), shard);
   const entries = [];
   const record = (path, pass, durationMs, reason) =>
     entries.push({ file: resultPath(path), runner: "docs:snippets", pass, durationMs, ...(reason ? { reason } : {}) });
   if (tests.length === 0 && problems.length === 0) {
-    process.stderr.write(only !== undefined ? `No docs snippet test path contains "${only}".\n` : `No *.test.ts files under ${relative(REPO, dir) || dir}\n`);
+    process.stderr.write(shard !== undefined ? `--shard ${shard.index}/${shard.count} selects no test file.\n` : only !== undefined ? `No docs snippet test path contains "${only}".\n` : `No *.test.ts files under ${relative(REPO, dir) || dir}\n`);
     writeResults(resultsFile, entries);
     return 2;
   }
@@ -265,7 +268,8 @@ async function runTests({ dir, only, jobs, verbose, resultsFile }) {
   const snippetCount = Object.keys(found.snippets).length;
   const total = tests.length + problems.length;
   process.stdout.write(`\nsnippets: ${snippetCount} snippet file(s), ${tests.length} test file(s) | pass ${total - failed} | fail ${failed}\n`);
-  // The runner's own entry stands for the whole gate, so it is recorded only for a full run of examples/docs.
+  // The runner's own entry stands for the whole gate, so it is recorded only for a full run of examples/docs. Each part of a
+  // sharded run records it, and collect.mjs counts it as failed when any part failed.
   if (only === undefined && resolve(dir) === DEFAULT_DIR) {
     record(fileURLToPath(import.meta.url), failed === 0, entries.reduce((sum, entry) => sum + entry.durationMs, 0));
   }
@@ -342,8 +346,8 @@ function option(args, name) {
 }
 
 async function main(args) {
-  const known = new Set(["--only", "--jobs", "--verbose", "--list", "--typecheck", "--report", "--dir", "--results"]);
-  const unknown = args.filter((arg, i) => arg.startsWith("--") && !known.has(arg) && !["--only", "--jobs", "--report", "--dir", "--results"].includes(args[i - 1]));
+  const known = new Set(["--only", "--jobs", "--verbose", "--list", "--typecheck", "--report", "--dir", "--results", "--shard"]);
+  const unknown = args.filter((arg, i) => arg.startsWith("--") && !known.has(arg) && !["--only", "--jobs", "--report", "--dir", "--results", "--shard"].includes(args[i - 1]));
   if (unknown.length > 0) {
     process.stderr.write(`Unknown option ${unknown[0]}. Options: ${[...known].join(", ")}\n`);
     return 2;
@@ -366,7 +370,15 @@ async function main(args) {
     process.stderr.write("--jobs needs a whole number of 1 or more\n");
     return 2;
   }
-  return runTests({ dir, only: option(args, "--only"), jobs, verbose: args.includes("--verbose"), resultsFile: results });
+  const shardArg = option(args, "--shard");
+  let shard;
+  try {
+    shard = shardArg === undefined ? undefined : parseShard(shardArg);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    return 2;
+  }
+  return runTests({ dir, only: option(args, "--only"), shard, jobs, verbose: args.includes("--verbose"), resultsFile: results });
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

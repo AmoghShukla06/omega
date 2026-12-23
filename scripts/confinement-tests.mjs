@@ -14,6 +14,7 @@
  *
  *   node scripts/confinement-tests.mjs                            run this machine's files
  *   node scripts/confinement-tests.mjs --list [--platform linux]  print the files only
+ *   node scripts/confinement-tests.mjs --state <name>             run the tests of STATES[<name>] only
  *
  * Exit codes: 0 every test ran and passed; 1 a problem above; 2 bad arguments.
  */
@@ -149,12 +150,12 @@ export const EXPECTED_SKIPS = {
     {
       file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",
       title: "live L4",
-      reason: "needs a machine without newuidmap; the runner has it, and L3 needs it",
+      reason: "--state no-id-helpers runs it; L3 needs the helpers",
     },
     {
       file: "packages/core/src/sandbox-linux-mount-sockwd.test.ts",
       title: "live W2",
-      reason: "needs a machine without newuidmap; the runner has it",
+      reason: "--state no-id-helpers runs it",
     },
     {
       file: "packages/core/src/sandbox-read-only-paths.test.ts",
@@ -174,12 +175,12 @@ export const EXPECTED_SKIPS = {
     {
       file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
       title: "fails its real probe where AppArmor restricts unprivileged user namespaces (this VM)",
-      reason: "needs the restriction that this job lifts",
+      reason: "--state userns-restricted runs it",
     },
     {
       file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
       title: "ITEM 6",
-      reason: "needs the restriction that this job lifts",
+      reason: "--state userns-restricted runs it",
     },
     {
       file: "packages/cli/src/society/execution-verifier.test.ts",
@@ -188,6 +189,40 @@ export const EXPECTED_SKIPS = {
     },
   ],
 };
+
+/**
+ * Linux tests that need the machine in a state in which the rest of the selection cannot run. confinement.yml brings its
+ * machine into each state and runs `--state <name>` there; each test named here must then run and pass.
+ */
+export const STATES = {
+  // AppArmor refuses unprivileged user namespaces: the image as it comes, before the job lifts that.
+  "userns-restricted": [
+    {
+      file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
+      title: "fails its real probe where AppArmor restricts unprivileged user namespaces (this VM)",
+    },
+    {
+      file: "packages/cli/src/chat/orchestration-script-launcher.test.ts",
+      title: "ITEM 6",
+    },
+  ],
+  // User namespaces are allowed, but newuidmap and newgidmap are missing.
+  "no-id-helpers": [
+    { file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts", title: "live L4" },
+    { file: "packages/core/src/sandbox-linux-mount-sockwd.test.ts", title: "live W2" },
+  ],
+};
+
+/** Why the tests of one state did not all run and pass; empty when they did. */
+export function judgeState(wanted, tests) {
+  return wanted.flatMap(({ file, title }) => {
+    const own = tests.filter((test) => test.file === file && titled(title, test.titles));
+    if (own.length === 0) return [`${file} > ${title}: no such test in the report`];
+    return own
+      .filter((test) => test.status !== "passed")
+      .map((test) => `${file} > ${test.titles.join(" > ")}: ${test.status}, it must pass here`);
+  });
+}
 
 /** Whether an expected skip's `title` names the test with these describe and test titles. */
 export function titled(title, titles) {
@@ -270,7 +305,8 @@ export function testsOf(report, root = ROOT) {
   );
 }
 
-function run(platform, files) {
+/** Runs `files` one after the other, only the tests that match `pattern` when there is one. */
+function runVitest(files, pattern) {
   const problems = [];
   const tests = [];
   const scratch = mkdtempSync(path.join(tmpdir(), "confinement-tests-"));
@@ -278,6 +314,7 @@ function run(platform, files) {
     const own = files
       .filter((file) => file.startsWith(`${dir}/`))
       .map((file) => file.slice(dir.length + 1));
+    if (own.length === 0) continue;
     const reportPath = path.join(scratch, `${path.basename(dir)}.json`);
     const args = [
       "exec",
@@ -289,6 +326,7 @@ function run(platform, files) {
       "--reporter=default",
       "--reporter=json",
       `--outputFile.json=${reportPath}`,
+      ...(pattern === undefined ? [] : ["-t", pattern]),
       ...own,
     ];
     const { status, signal } = spawnSync("pnpm", args, {
@@ -305,6 +343,23 @@ function run(platform, files) {
     }
   }
   rmSync(scratch, { recursive: true, force: true });
+  return { problems, tests };
+}
+
+function runState(name) {
+  const wanted = STATES[name];
+  const pattern = wanted.map(({ title }) => title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const { problems, tests } = runVitest([...new Set(wanted.map(({ file }) => file))], pattern);
+  problems.push(...judgeState(wanted, tests));
+  console.log(
+    `\nconfinement-tests --state ${name}: ${wanted.length} tests named, ${tests.filter((test) => test.status === "passed").length} passed.`,
+  );
+  for (const problem of problems) console.error(`FAIL ${problem}`);
+  return problems.length === 0 ? 0 : 1;
+}
+
+function run(platform, files) {
+  const { problems, tests } = runVitest(files);
   const verdict = judge({
     files,
     tests,
@@ -322,6 +377,8 @@ function run(platform, files) {
 }
 
 function main(argv) {
+  if (argv[0] === "--state" && argv.length === 2 && Object.hasOwn(STATES, argv[1]))
+    return runState(argv[1]);
   const list = argv.includes("--list");
   const rest = argv.filter((arg) => arg !== "--list");
   const platform = rest.length === 0 ? process.platform : rest[1];
@@ -330,7 +387,7 @@ function main(argv) {
     !Object.hasOwn(SELECTION, platform)
   ) {
     console.error(
-      "usage: node scripts/confinement-tests.mjs [--list [--platform darwin|linux]] (macOS and Linux only)",
+      "usage: node scripts/confinement-tests.mjs [--list [--platform darwin|linux] | --state <name>] (macOS and Linux only)",
     );
     return 2;
   }
