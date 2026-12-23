@@ -2081,7 +2081,7 @@ The type (`packages/core/src/harness-os/sandbox/types.ts:159-189`) and the scrub
 
 `apparmorProfile` (default unset (`undefined`)): Explicit `--security-opt apparmor=<profile>` name. `"unconfined"` is always refused. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
-- `runtime` is the container CLI binary to run. Unset, it is the Docker CLI found on `PATH`, or Podman where no Docker CLI is installed. Where `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` or `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` names an engine, Podman is refused, since it would not use it, and so is a CLI that does not say whether it is Docker or Podman. `defineHarness` passes it to the provider as `binaryPath`.
+- `runtime` is the container CLI binary to run. Unset, it is the Docker CLI found on `PATH`, or Podman where no Docker CLI is installed. Where `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` or `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` names an engine, Podman is refused, since it would not use it, and so is a CLI that does not say whether it is Docker or Podman. A CLI named `podman` is refused when the provider is built, any other when it is first used. `defineHarness` passes it to the provider as `binaryPath`.
 - `image` is the image every workspace runs, `alpine:latest` by default.
 - `network` is `none` by default; `bridge` and `host` open the network.
 - `memory` (`512m`), `cpus` (`1`) and `pidsLimit` (256) cap the container. Swap is pinned to `memory`, so swap is off.
