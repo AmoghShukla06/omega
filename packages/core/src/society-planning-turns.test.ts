@@ -94,7 +94,7 @@ const teamsRun = (
       })),
       spanOfControl: teams,
       ...tree,
-      runtimeOptions,
+      ...(runtimeOptions === undefined ? {} : { runtimeOptions }),
     },
   );
 

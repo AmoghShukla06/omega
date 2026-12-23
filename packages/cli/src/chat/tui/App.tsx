@@ -5284,7 +5284,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
         )
       )}
-
+      <SocietyWaitLine theme={theme} wait={state.status.societyWait} motion={motionLevel} />
       {workflowReceiptPanelVisible ? (
         <Box flexDirection="column" marginTop={1} marginBottom={1}>
           <WorkflowReceiptPanel theme={theme} receipt={workflowReceipt} />
@@ -6503,3 +6503,4 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+import { SocietyWaitLine } from "./components/SocietyWaitLine.js";

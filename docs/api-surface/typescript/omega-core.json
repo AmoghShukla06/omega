@@ -6901,7 +6901,7 @@
   {"id":"typescript:omega-core/index/RunShellJobsOptions","kind":"interface","signature":"ca53cbe45ab425f5","doc":"8da0306aa9f1ba95","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/RunSleepDaemonOptions","kind":"interface","signature":"d408d63bdf868c36","doc":"051f75ffc64ad57e","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/RunSleepDaemonReceipt","kind":"interface","signature":"750ef48be81b2fdc","doc":"425906dc56d6a438","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/RunSocietyTreeOptions","kind":"interface","signature":"4b33b0f972113609","doc":"62e49ae59c1a7aa8","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/RunSocietyTreeOptions","kind":"interface","signature":"4b33b0f972113609","doc":"a2851fdf25791f19","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/RunSteerOutcome","kind":"type","signature":"d1cf73a5b58a5003","doc":"607eb41cdf2eba08","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/RunSteerRequest","kind":"interface","signature":"3cfb6f11756f3857","doc":"c7352e0ad45c159a","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/RunStreamEvent","kind":"type","signature":"5f245fda25ed2c00","doc":"86ba98d394f41e13","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},

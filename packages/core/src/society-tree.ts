@@ -809,9 +809,9 @@ export interface RunSocietyTreeOptions {
   readonly runId?: string;
   /** Read-only synchronous diagnostics. Exceptions are ignored; this is never a durability or acceptance boundary. */
   readonly onNodeDiagnostic?: (input: SocietyNodeDiagnosticInput) => void;
-  /** Maximum concurrent child teams and default flat role/population bound: any whole number, or Infinity (default 5). */
+  /** Maximum concurrent child teams, and by default the most members a node's team grows to: any whole number, or Infinity (default 5). It never refuses declared roles. */
   readonly spanOfControl?: number;
-  /** Host-admitted flat role/population bound; defaults to spanOfControl. Child width stays separate. */
+  /** A hard limit on the roles and members of one node's team: more declared roles are refused. Unset, every declared role is seated and `maxConcurrentSubtasks` sets how many work at once. */
   readonly maxFlatRoleSlots?: number;
   /**
    * Hard recursion-depth cap (cross-check with Charter.budget.depthRemaining): any whole number, or Infinity.
@@ -1164,7 +1164,7 @@ function treeSpanLimit(options: RunSocietyTreeOptions): number {
 
 function flatRoleLimit(options: RunSocietyTreeOptions): number {
   const span = treeSpanLimit(options);
-  const limit = options.maxFlatRoleSlots ?? (options.runtimeOptions?.roles !== undefined ? span : Math.max(3, span));
+  const limit = options.maxFlatRoleSlots ?? Math.max(options.runtimeOptions?.roles?.length ?? 3, span); // every declared role has a seat; the width makes them take turns
   if (!((limit === Number.POSITIVE_INFINITY && options.maxFlatRoleSlots === undefined) || (Number.isSafeInteger(limit) && limit >= 1))) {
     throw new RangeError("Society tree maxFlatRoleSlots must be a positive safe integer.");
   }
@@ -2499,10 +2499,10 @@ async function runSocietyTreeImpl(
   const spanOfControl = treeSpanLimit(options);
   const maxFlatRoleSlots = flatRoleLimit(options);
   const flatLimitName = options.maxFlatRoleSlots === undefined ? "spanOfControl" : "maxFlatRoleSlots";
-  // The default flat runtime has three role slots. Never truncate declared roles
-  // or the candidate pool to fit a width bound: reject before any provider work.
+  // The default flat runtime has three role slots. Never truncate declared roles or the candidate
+  // pool: only a limit the host set itself refuses them, before any provider work.
   if ((options.runtimeOptions?.roles?.length ?? 3) > maxFlatRoleSlots) {
-    throw new RangeError(`Society tree flat role phase exceeds ${flatLimitName}.`);
+    throw new RangeError("Society tree flat role phase exceeds maxFlatRoleSlots.");
   }
   const survival = options.runtimeOptions?.societyLearning?.survivalPressure;
   if (options.runtimeOptions?.societyLearning?.enabled !== false && survival !== undefined && survival !== false && survival.enabled !== false && survival.carryingCapacity !== undefined) {

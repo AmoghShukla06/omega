@@ -29,7 +29,11 @@ type Kind = "plan" | "bid" | "member" | "join" | "other";
  * Plans `parts` parts for every goal, and does and joins them. The budget is `budget` answered calls; `late` is every
  * call, of any kind, that started once it was spent. `hangs` calls are answered only by their cancel.
  */
-function meteredModel({ parts = 2, budget = Infinity, hangs = (_kind: Kind) => false } = {}) {
+function meteredModel({
+  parts = 2,
+  budget = Infinity,
+  hangs = (_kind: Kind): boolean => false,
+} = {}) {
   const seen = {
     answered: 0,
     started: { plan: 0, bid: 0, member: 0, join: 0, other: 0 },

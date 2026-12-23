@@ -334,7 +334,7 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `backend`, `model` | string | none | The backend and model a launch uses when it names none; the model applies only while you stay on that backend. See [Set up and log in](setup-and-login.md) |
-| `maxRetries` | whole number | `3` | Retries of a failed model call, as `--max-retries`. In line mode (`--no-tui`, or piped) a society's model calls follow it too; unset, one refused with a rate limit is sent again up to 6 times |
+| `maxRetries` | whole number | `3` | Retries of a failed model call, as `--max-retries`. A society's model calls follow it too; unset, one refused with a rate limit is sent again up to 6 times. While such calls wait, the full-screen chat shows how many and when the next one is sent |
 | `plain` | boolean | `false` | No rich rendering, as `--plain` |
 | `learning` | boolean | `true` | `false` turns off capturing lessons, as `--no-learning`; a project cannot turn it back on |
 | `memoryBlocks` | boolean | `true` | `false` sends no project memory block to the model, as `--no-memory-blocks` |
