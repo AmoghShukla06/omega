@@ -84,6 +84,7 @@ async function allText(dir: string, file: string): Promise<string> {
         "aes-256-gcm",
         createHmac("sha256", key).update(label).digest(),
         part("iv"),
+        { authTagLength: 16 },
       );
       decipher.setAAD(Buffer.from(label)).setAuthTag(part("tag"));
       text = Buffer.concat([decipher.update(part("data")), decipher.final()]).toString("utf8");
