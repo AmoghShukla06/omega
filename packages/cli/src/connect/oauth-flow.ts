@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { ownField } from "../own-fields.js";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -165,7 +165,13 @@ export function parseChatGptAccountId(idToken: string | undefined): string | und
 export interface RunOAuthLoginOptions {
   readonly provider: ConnectOAuthProviderConfig;
   /** Opens the system browser to the authorize URL. Tests inject a no-op (or a driver that calls back). */
-  readonly openBrowser?: (url: string) => void | Promise<void>;
+  readonly openBrowser?: (
+    url: string
+  ) =>
+    | void
+    | boolean
+    | { readonly opened: boolean; readonly errorCode?: string }
+    | Promise<void | boolean | { readonly opened: boolean; readonly errorCode?: string }>;
   /** Injected for tests; defaults to global fetch. */
   readonly fetch?: typeof fetch;
   /** Injected for tests; defaults to Date.now — pass a fixed value for determinism. */
@@ -548,15 +554,31 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       `OAuth loopback redirectHost must be a loopback address (127.0.0.1, localhost, or [::1]); got "${rawRedirectHost}".`
     );
   }
-  // IMPORTANT: bind the IPv4 loopback (127.0.0.1), NOT the redirect URL's hostname. A pinned redirect
-  // says `localhost`, but binding "localhost" can resolve to IPv6 ::1 while the browser connects to
-  // IPv4 127.0.0.1 → ECONNREFUSED. The redirect_uri host (what the provider validates) stays as registered;
-  // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
+  // Bind IPv4 loopback (127.0.0.1) first, and when the registered redirect host is `localhost`,
+  // also bind IPv6 loopback (`::1`, ipv6Only) on the same port. If `::1` fails with EADDRINUSE,
+  // fail closed (close IPv4 and refuse with port_in_use) so another process on [::1] cannot
+  // intercept the browser's OAuth callback; only EAFNOSUPPORT/EADDRNOTAVAIL falls back to IPv4.
   const bindHost = host.trim() === "[::1]" ? "::1" : host.trim();
   const bindPort = fixed !== undefined && fixed.port !== "" ? Number(fixed.port) : 0;
   const callbackPath = fixed?.pathname ?? options.provider.callbackPath ?? "/callback";
-  const { server, port } = await startLoopbackServer(bindHost, bindPort);
+  const hasDeviceFlow = options.provider.deviceAuthorizationUrl !== undefined;
+  const { server, port } = await startLoopbackServer(bindHost, bindPort, hasDeviceFlow);
   const redirectHost = rawRedirectHost.trim() === "::1" ? "[::1]" : rawRedirectHost.trim();
+  const wantsDualStack =
+    (fixed !== undefined ? fixed.hostname.toLowerCase() === "localhost" : redirectHost.toLowerCase() === "localhost") &&
+    bindHost === "127.0.0.1";
+  let companionServer: Server | undefined;
+  if (wantsDualStack) {
+    try {
+      companionServer = await startCompanionIpv6LoopbackServer(port, hasDeviceFlow);
+    } catch (error) {
+      server.close();
+      server.closeAllConnections?.();
+      server.unref();
+      throw error;
+    }
+  }
+  const servers: readonly Server[] = companionServer !== undefined ? [server, companionServer] : [server];
   const redirectUri =
     fixed !== undefined
       ? fixed.port !== ""
@@ -569,22 +591,58 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   try {
     // Attach the loopback callback listener BEFORE calling openBrowser so fast redirects arriving
     // while openBrowser is still resolving are never dropped or stalled.
-    const callbackPromise = options.autoCallback
+    const callbackPromise:
+      | Promise<
+          | { accessToken: string; state: string; expiresIn?: number }
+          | { code: string; state: string; clientId?: string }
+        >
+      | undefined = options.autoCallback
       ? undefined
       : options.provider.browserFlow === "implicit"
-        ? waitForImplicitCallback(server, options.timeoutMs ?? 300_000, callbackPath, pkce.state, options.signal)
-        : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath, options.signal);
+        ? waitForImplicitCallback(servers, options.timeoutMs ?? 300_000, callbackPath, pkce.state, options.signal)
+        : waitForCallback(servers, options.timeoutMs ?? 300_000, callbackPath, options.signal);
     callbackPromise?.catch(() => undefined);
 
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
     // `autoCallback` test seam then drives the callback directly instead of waiting on a real browser.
     log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
-    await options.openBrowser?.(authorizeUrl);
+    let browserNotOpened = false;
+    try {
+      const openResult = await options.openBrowser?.(authorizeUrl);
+      if (
+        openResult === false ||
+        (openResult !== undefined && typeof openResult === "object" && openResult !== null && openResult.opened === false)
+      ) {
+        browserNotOpened = true;
+      }
+    } catch {
+      browserNotOpened = true;
+    }
+    if (browserNotOpened) {
+      log(
+        `Note: could not open a browser automatically. Open the URL above in your browser${hasDeviceFlow ? ", or cancel and retry with --device" : ""}.\n`
+      );
+    }
+
+    const awaitCallback = async <T>(promise: Promise<T>): Promise<T> => {
+      try {
+        return await promise;
+      } catch (error) {
+        if (browserNotOpened && error instanceof OAuthError && error.status === 408) {
+          throw new OAuthError(
+            "could not open a browser and timed out waiting for the browser callback.",
+            408,
+            "browser_not_opened"
+          );
+        }
+        throw error;
+      }
+    };
 
     if (options.provider.browserFlow === "implicit") {
       const callback = options.autoCallback
         ? options.autoCallback(authorizeUrl, redirectUri)
-        : await callbackPromise!;
+        : await awaitCallback(callbackPromise!);
       const accessToken = "accessToken" in callback ? callback.accessToken : undefined;
       const state = callback.state;
       const expiresIn = "expiresIn" in callback ? callback.expiresIn : undefined;
@@ -602,7 +660,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     }
     const callback = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
-      : await callbackPromise!;
+      : await awaitCallback(callbackPromise!);
     const code = "code" in callback ? callback.code : undefined;
     const state = callback.state;
     const callbackClientId = "clientId" in callback ? callback.clientId : undefined;
@@ -627,9 +685,11 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       now
     });
   } finally {
-    server.close();
-    server.closeAllConnections?.();
-    server.unref();
+    for (const s of servers) {
+      s.close();
+      s.closeAllConnections?.();
+      s.unref();
+    }
   }
 }
 
@@ -924,10 +984,18 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
 }
 
 /** Error carrying an optional HTTP status (e.g. 403 region-gate or 408 timeout). */
+export type OAuthErrorCode =
+  | "port_in_use"
+  | "browser_not_opened"
+  | "code_expired"
+  | "refused_by_vendor"
+  | "network";
+
 export class OAuthError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly code?: OAuthErrorCode
   ) {
     super(message);
     this.name = "OAuthError";
@@ -1020,10 +1088,26 @@ function tokenResultFromResponse(
  * port is used when the provider pins an exact redirect (e.g. Codex's 1455) — a bind error there means
  * the port is already taken (e.g. the official CLI is mid-login), surfaced to the caller.
  */
-async function startLoopbackServer(host: string, port = 0): Promise<{ server: Server; port: number }> {
+async function startLoopbackServer(
+  host: string,
+  port = 0,
+  hasDeviceFlow = false
+): Promise<{ server: Server; port: number }> {
   return await new Promise((resolve, reject) => {
     const server = createServer();
-    server.on("error", reject);
+    server.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE") {
+        reject(
+          new OAuthError(
+            `OAuth callback port ${port} is already in use${hasDeviceFlow ? "; close the other sign-in or retry with --device" : "; close the process using that port and retry"}.`,
+            undefined,
+            "port_in_use"
+          )
+        );
+        return;
+      }
+      reject(err);
+    });
     server.listen(port, host, () => {
       const address = server.address() as AddressInfo | null;
       if (address === null) {
@@ -1036,16 +1120,51 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
 }
 
 /**
+ * Bind companion IPv6 loopback (`::1`, ipv6Only) on the same port for `localhost` redirects.
+ * Fails closed on `EADDRINUSE` so another process on `[::1]:port` cannot intercept the callback;
+ * ignores only `EAFNOSUPPORT` / `EADDRNOTAVAIL` on IPv4-only hosts without IPv6 loopback.
+ */
+async function startCompanionIpv6LoopbackServer(
+  port: number,
+  hasDeviceFlow: boolean
+): Promise<Server | undefined> {
+  return await new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", (err: NodeJS.ErrnoException) => {
+      server.close();
+      if (err.code === "EAFNOSUPPORT" || err.code === "EADDRNOTAVAIL") {
+        resolve(undefined);
+        return;
+      }
+      if (err.code === "EADDRINUSE") {
+        reject(
+          new OAuthError(
+            `OAuth callback port ${port} is already in use on IPv6 loopback (::1)${hasDeviceFlow ? "; close the other sign-in or retry with --device" : "; close the process using that port and retry"}.`,
+            undefined,
+            "port_in_use"
+          )
+        );
+        return;
+      }
+      reject(err);
+    });
+    server.listen({ port, host: "::1", ipv6Only: true }, () => {
+      resolve(server);
+    });
+  });
+}
+
+/**
  * Resolve when the browser hits the callback path; reject on timeout, or with {@link OAuthLoginCancelledError} when
  * `signal` aborts (the caller's `finally` then closes the listener). Writes a "close this tab" page.
  */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string; clientId?: string }> {
+function waitForCallback(servers: readonly Server[], timeoutMs: number, callbackPath = "/callback", signal?: AbortSignal): Promise<{ code: string; state: string; clientId?: string }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
+      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408, "code_expired"));
     }, timeoutMs);
     const onAbort = (): void => {
       clearTimeout(timer);
@@ -1056,13 +1175,11 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
     } else {
       signal?.addEventListener("abort", onAbort, { once: true });
     }
-    // The listener is attached before the browser opens, so a failed open closes the server with this still pending:
-    // the timer must not keep the process alive after that.
-    server.once("close", () => {
+    const onClose = (): void => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-    });
-    server.on("request", (req, res) => {
+    };
+    const onRequest: RequestListener = (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
         res.writeHead(404, { connection: "close" });
@@ -1094,7 +1211,7 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
         }
         settled = true;
         clearTimeout(timer);
-        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403)));
+        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403, "refused_by_vendor")));
         return;
       }
       const code = url.searchParams.get("code") ?? "";
@@ -1115,7 +1232,11 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
         }
         resolve({ code, state, ...(clientId !== undefined ? { clientId } : {}) });
       });
-    });
+    };
+    for (const server of servers) {
+      server.once("close", onClose);
+      server.on("request", onRequest);
+    }
   });
 }
 
@@ -1124,7 +1245,7 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
  * Fragments are not sent in HTTP requests, so the page must forward them explicitly.
  */
 function waitForImplicitCallback(
-  server: Server,
+  servers: readonly Server[],
   timeoutMs: number,
   callbackPath: string,
   expectedState: string,
@@ -1135,7 +1256,7 @@ function waitForImplicitCallback(
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
+      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408, "code_expired"));
     }, timeoutMs);
     const onAbort = (): void => {
       if (settled) return;
@@ -1145,11 +1266,11 @@ function waitForImplicitCallback(
     };
     if (signal?.aborted === true) onAbort();
     else signal?.addEventListener("abort", onAbort, { once: true });
-    server.once("close", () => {
+    const onClose = (): void => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-    });
-    server.on("request", (req, res) => {
+    };
+    const onRequest: RequestListener = (req, res) => {
       const reqUrl = ownField(req, "url");
       const url = new URL(typeof reqUrl === "string" ? reqUrl : "/", "http://127.0.0.1");
       if (req.method === "GET" && url.pathname === callbackPath) {
@@ -1214,7 +1335,11 @@ function waitForImplicitCallback(
           else resolve({ accessToken, state, expiresIn });
         }
       });
-    });
+    };
+    for (const server of servers) {
+      server.once("close", onClose);
+      server.on("request", onRequest);
+    }
   });
 }
 
