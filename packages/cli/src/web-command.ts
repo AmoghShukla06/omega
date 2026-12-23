@@ -41,10 +41,14 @@ import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
-import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
+import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
+import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
+import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
+import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
+import { answerFailure, createWebTurns, WEB_STOP_TURN_MS, type WebTurns } from "./web-turns.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
 /**
  * Omega Chat — local Web GUI.
@@ -206,12 +210,18 @@ interface WebSession {
   history: Message[];
 }
 
+/** What to tell the caller about a turn that threw, whose work ran under `signal`. */
+type WebFailureOf = (error: unknown, signal: AbortSignal) => WebTurnFailure;
+
 /** One entry in the server-side run/trace log (the Traces tab renders these, newest first). */
 interface RunLogEntry {
-  readonly runId: string;
+  /** Absent for a turn that failed: the run returned no record of itself. */
+  readonly runId?: string;
   readonly sessionId: string;
   readonly input: string;
   readonly reply: string;
+  /** Why the turn failed, as its caller was told; absent when it did not. */
+  readonly error?: string;
   readonly tools: Array<{ name: string; ok: boolean }>;
   readonly totalTokens?: number;
   /**
@@ -252,6 +262,12 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
   }
 }
 
+/** Log a turn that failed and return what to answer. */
+function failedTurn(log: RunLogEntry[], turn: { readonly sessionId: string; readonly input: string }, failure: WebTurnFailure): WebTurnFailure {
+  pushRunLog(log, { ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
+  return failure;
+}
+
 export interface WebChatServerHandle {
   readonly server: Server;
   /** The provider id shown in the page header (`echo` for the offline test model). */
@@ -266,9 +282,14 @@ export interface WebChatServerHandle {
   readonly surfaceParity: SurfaceParityAttestation;
   /** The address to open: `url` with this start's one-time launch token, exchanged once for a URL-fragment session token. */
   readonly launchUrl: string;
+  /** A new address to open, with a new one-time token. It replaces the last one; browsers that are already logged in stay so. */
+  newLaunchUrl(): string;
   /** Programmatic in-process Cookie header value (never set on browser responses and never accepted as Bearer). */
   readonly cookie: string;
-  close(): Promise<void>;
+  /** How many requests are running agent work now. */
+  runningRequests(): number;
+  /** Stop: give the running requests `graceMs` (default 0) to finish, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
+  close(graceMs?: number): Promise<number>;
 }
 
 export interface CreateWebChatServerOptions {
@@ -334,8 +355,8 @@ function hostHeaderHostname(host: string): string | undefined {
 /**
  * Why a request to the local web GUI must be refused (HTTP 403), or undefined to serve it. Pure.
  *
- * The GUI runs agent turns with file, shell and web tools and has no authentication, so a page on
- * another site must not be able to drive it. Two checks close the two browser routes:
+ * The GUI runs agent turns with file, shell and web tools, so a page on another site must not be able to
+ * drive it, whatever the session check (webSessionGate) says. Two checks close the two browser routes:
  *   - DNS rebinding: on a loopback bind, the Host header must name a loopback host (127.0.0.1, localhost,
  *     [::1] or the bind address). A rebinding page's Host is the attacker's own domain. The port is not
  *     pinned, so an SSH or editor port-forward to a different local port keeps working.
@@ -392,7 +413,7 @@ export function webRequestForbiddenReason(input: {
  * Every request passes {@link webRequestForbiddenReason} first (cross-site / DNS-rebinding → 403).
  */
 export async function createWebChatServer(options: CreateWebChatServerOptions = {}): Promise<WebChatServerHandle> {
-  const host = options.host ?? "127.0.0.1";
+  const host = webBindHost(options.host ?? "127.0.0.1");
   const resolvedProvider = options.provider !== undefined
     ? { provider: options.provider, model: options.provider.id }
     : await resolveWebProvider(options.backend, options.env ?? process.env, options.model);
@@ -496,9 +517,20 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const secure = options.tlsCert !== undefined && options.tlsKey !== undefined;
   const scheme = secure ? "https" : "http";
   let server!: Server | HttpsServer;
+  const turns = createWebTurns();
+  const env = options.env ?? process.env;
+  const failureOf: WebFailureOf = (error, signal) =>
+    turns.cancelled(signal) ?? webTurnFailure(error, { backend: options.backend ?? (env.OMEGA_CHAT_LIVE ? "gateway" : undefined), env });
+
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
   const requestHandler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): void => {
-    const url = new URL(req.url ?? "/", `${scheme}://${host}`);
+    const url = webRequestUrl(req.url);
+    if (url === undefined) {
+      req.resume();
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "the request target is not a valid path" }));
+      return;
+    }
     const origin = req.headers.origin;
     const secFetchSite = req.headers["sec-fetch-site"];
     const forbidden = webRequestForbiddenReason({
@@ -538,7 +570,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChat(body, app, agent, sessions, runLog, res, workspaceRoot);
+        void handleChat(body, app, agent, sessions, runLog, turns, failureOf, res, workspaceRoot);
       });
       return;
     }
@@ -551,7 +583,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleSpeechTranscribe(body, speechProvider, res);
+        void handleSpeechTranscribe(body, speechProvider, turns, res);
       });
       return;
     }
@@ -586,7 +618,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/posture") {
-      handlePosture(model, res);
+      handlePosture(model, webApprovalPosture(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env })), res);
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/surface-parity") {
@@ -611,7 +643,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChatStream(body, app, agent, sessions, runLog, res, workspaceRoot);
+        void handleChatStream(body, app, agent, sessions, runLog, turns, failureOf, res, workspaceRoot);
       });
       return;
     }
@@ -624,7 +656,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleEval(body, app, agent, res);
+        void handleEval(body, app, agent, turns, failureOf, res);
       });
       return;
     }
@@ -645,27 +677,14 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     server,
     model,
     port,
-    url: `${scheme}://${host}:${port}`,
+    url: webOrigin(host, port, scheme),
     surfaceParity: attestedWebSurface.attestation,
-    launchUrl: `${scheme}://${host}:${port}/?token=${gate.launchToken}`,
+    launchUrl: `${webOrigin(host, port, scheme)}/?token=${gate.launchToken}`,
+    newLaunchUrl: () => `${webOrigin(host, port, scheme)}/?token=${gate.renew()}`,
     cookie: gate.cookie(),
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-      })
+    runningRequests: () => turns.running(),
+    close: (graceMs) => turns.stop(server, graceMs)
   };
-}
-
-/**
- * An AbortSignal that fires when the caller hangs up before the reply is written, so a model call
- * nobody will read stops instead of running (and billing) to the end.
- */
-function abortWhenCallerLeaves(res: import("node:http").ServerResponse): AbortSignal {
-  const controller = new AbortController();
-  res.on("close", () => {
-    if (!res.writableFinished) controller.abort();
-  });
-  return controller.signal;
 }
 
 async function handleChat(
@@ -674,6 +693,8 @@ async function handleChat(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
+  turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse,
   workspaceRoot: string
 ): Promise<void> {
@@ -694,7 +715,7 @@ async function handleChat(
   }
   const session = sessions.get(sessionId) ?? { history: [] };
   sessions.set(sessionId, session);
-  const signal = abortWhenCallerLeaves(res);
+  const signal = turns.signalFor(res);
   try {
     const output = await app.runtime.run(agent.spec, {
       input: buildTurnInput(message, parsed.image),
@@ -734,8 +755,7 @@ async function handleChat(
       })
     );
   } catch (error) {
-    res.writeHead(500, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
+    answerFailure(res, failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal)));
   }
 }
 
@@ -751,6 +771,8 @@ async function handleChatStream(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
+  turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse,
   workspaceRoot: string
 ): Promise<void> {
@@ -769,18 +791,15 @@ async function handleChatStream(
     res.end(JSON.stringify({ error: "empty message" }));
     return;
   }
-  res.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache",
-    connection: "keep-alive"
-  });
   const sse = (data: Record<string, unknown>): void => {
+    // The headers wait for the first frame, so a turn that fails before it is answered with a status of its own.
+    if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
   const session = sessions.get(sessionId) ?? { history: [] };
   sessions.set(sessionId, session);
   let streamed = "";
-  const signal = abortWhenCallerLeaves(res);
+  const signal = turns.signalFor(res);
   try {
     const output = await app.runtime.run(
       agent.spec,
@@ -835,7 +854,9 @@ async function handleChatStream(
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
-    sse({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
+    const failure = failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal));
+    if (res.headersSent) sse({ error: failure.message });
+    else answerFailure(res, failure);
   } finally {
     res.end();
   }
@@ -929,7 +950,7 @@ function handleTools(tools: readonly ToolDefinition[], res: import("node:http").
  * anti-leak + command denylist, the fail-closed approval policy, and governed memory — so the GUI
  * shows how much an agent is allowed to do and where it is stopped, not a decorative badge.
  */
-function handlePosture(model: string, res: import("node:http").ServerResponse): void {
+function handlePosture(model: string, approval: ReturnType<typeof webApprovalPosture>, res: import("node:http").ServerResponse): void {
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({
     posture: {
@@ -940,12 +961,7 @@ function handlePosture(model: string, res: import("node:http").ServerResponse): 
         forbiddenPaths: WEB_FORBIDDEN_PATHS,
         deniedCommands: WEB_DENIED_COMMANDS
       },
-      approval: {
-        policy: "fail-closed",
-        autoApprove: ["low", "moderate"],
-        denied: ["high", "critical"],
-        note: "High/critical commands need interactive approval; this non-interactive web session denies them."
-      },
+      approval,
       memory: { scope: "session", governed: true }
     }
   }));
@@ -996,7 +1012,7 @@ function handleOrgans(
   app: ReturnType<typeof createOmega>,
   res: import("node:http").ServerResponse
 ): void {
-  const events: Array<{ runId: string; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
+  const events: Array<{ runId: string | undefined; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
   let runsWithRot = 0;
   for (const entry of runLog) {
     if (entry.contextRot === undefined || entry.contextRot.length === 0) {
@@ -1047,6 +1063,8 @@ async function handleEval(
   body: string,
   app: ReturnType<typeof createOmega>,
   agent: OmegaAgent,
+  turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   let parsed: { cases?: unknown };
@@ -1062,18 +1080,26 @@ async function handleEval(
     .filter((c): c is { input: string; expectContains?: unknown } => Boolean(c) && typeof (c as { input?: unknown }).input === "string")
     .slice(0, 20);
   const results: Array<{ input: string; expectContains: string; output: string; passed: boolean; error?: string }> = [];
+  const signal = turns.signalFor(res);
   for (const c of cases) {
+    if (signal.aborted) break;
     const expect = typeof c.expectContains === "string" ? c.expectContains : "";
     try {
-      const output = await app.runtime.run(agent.spec, { input: buildTurnInput(c.input, undefined) });
+      const output = await app.runtime.run(agent.spec, { input: buildTurnInput(c.input, undefined), signal });
       const reply = typeof output.content === "string"
         ? output.content
         : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
       const passed = expect.length === 0 ? true : reply.toLowerCase().includes(expect.toLowerCase());
       results.push({ input: c.input, expectContains: expect, output: cutForDisplay(reply, 200), passed });
     } catch (error) {
-      results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)) });
+      results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: failureOf(error, signal).message });
     }
+  }
+  const cancelled = turns.cancelled(signal);
+  if (cancelled !== undefined) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: cancelled.message }));
+    return;
   }
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
@@ -1126,6 +1152,7 @@ function handleServiceWorker(res: import("node:http").ServerResponse): void {
 async function handleSpeechTranscribe(
   body: string,
   speechProvider: OmegaSpeechProvider | undefined,
+  turns: WebTurns,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   if (speechProvider === undefined) {
@@ -1164,8 +1191,9 @@ async function handleSpeechTranscribe(
     ? parsed.mimeType.slice(0, 120)
     : dataMime || "audio/webm";
   const filename = mimeType.includes("wav") ? "voice.wav" : mimeType.includes("mp4") ? "voice.mp4" : "voice.webm";
+  const signal = turns.signalFor(res);
   try {
-    const result = await speechProvider.transcribe({ audio: new Uint8Array(bytes), mimeType, filename });
+    const result = await speechProvider.transcribe({ audio: new Uint8Array(bytes), mimeType, filename, signal });
     const text = result.text.trim();
     if (text.length === 0) {
       res.writeHead(422, { "content-type": "application/json" });
@@ -1175,8 +1203,8 @@ async function handleSpeechTranscribe(
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ text }));
   } catch (error) {
-    res.writeHead(502, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
+    const message = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300);
+    answerFailure(res, turns.cancelled(signal) ?? { status: 502, message });
   }
 }
 
@@ -1443,7 +1471,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
         const data = await resp.json().catch(() => ({}));
-        bubble.textContent = webDisplayText("error: " + (data.error || resp.status));
+        bubble.textContent = webDisplayText("error: " + (data.reason || data.error || resp.status));
       } else {
         const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = ""; let acc = "";
         for (;;) {
@@ -1456,7 +1484,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
             if (!line) continue;
             let ev; try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
             if (ev.delta) { acc += ev.delta; bubble.textContent = webDisplayText(acc); log.scrollTop = log.scrollHeight; }
-            else if (ev.error) { bubble.textContent = webDisplayText("error: " + ev.error); }
+            else if (ev.error) { bubble.textContent = webDisplayText((acc ? acc + "\\n\\n" : "") + "error: " + ev.error); }
             else if (ev.done) {
               if (!acc && ev.reply) bubble.textContent = webDisplayText(ev.reply);
               if (typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().then(function(permission) { if (permission === "granted") notify("Omega finished", ev.reply || acc); }).catch(function() {});
@@ -1625,7 +1653,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
         safety.appendChild(row);
       }
       card("Sandbox", ["root-confined: " + p.sandbox.rootConfined, "inherits host env: " + p.sandbox.inheritEnv, "anti-leak paths: " + p.sandbox.forbiddenPaths.join(", "), "denied commands: " + p.sandbox.deniedCommands.join(", ")]);
-      card("Approval (fail-closed)", ["auto-approve: " + p.approval.autoApprove.join(", "), "denied: " + p.approval.denied.join(", "), p.approval.note]);
+      card("Approval (fail-closed)", ["auto-approve: " + (p.approval.autoApprove.join(", ") || "none"), "denied: " + p.approval.denied.join(", "), p.approval.note]);
       card("Memory", ["scope: " + p.memory.scope, "governed: " + p.memory.governed]);
     } catch (err) { safety.replaceChildren(textElement("div", "meta", "error: " + err)); }
   }
@@ -1693,8 +1721,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
       rows.forEach(function(r) {
         const row = document.createElement("div"); row.className = "trace-row";
         const q = document.createElement("div"); q.className = "q"; q.textContent = webDisplayText("▸ " + r.input);
-        const a = document.createElement("div"); a.className = "a"; a.textContent = webDisplayText(r.reply || "");
-        const bits = [r.runId];
+        const a = document.createElement("div"); a.className = "a"; if (r.error) appendIconText(a, "✗", "fail", " " + r.error); else a.textContent = webDisplayText(r.reply || "");
+        const bits = r.runId ? [r.runId] : ["failed"];
         if (r.tools && r.tools.length) bits.push(r.tools.map(function(t){return t.name + (t.ok?"":"✗");}).join(","));
         if (r.totalTokens) bits.push(r.totalTokens + " tok");
         const m = document.createElement("div"); m.className = "meta"; m.textContent = webDisplayText("· " + bits.join(" · "));
@@ -1746,14 +1774,14 @@ function webArgumentProblem(args: readonly string[]): string | undefined { const
 }
 
 /**
- * CLI entry: `omega web [--backend echo|gateway|vertex|<vendor>] [--spec FILE] [--tools SET] [--port N] [--host H] [--workspace DIR] [--confine-shell MODE] [--mind-dir DIR]`.
+ * CLI entry: `omega web [--backend echo|gateway|vertex|<vendor>] [--spec FILE] [--tools SET] [--port N] [--host H] [--workspace DIR] [--confine-shell MODE] [--mind-dir DIR] [--max-output-tokens N] [--token-file FILE]`.
  * Starts the server and keeps it alive until SIGINT or SIGTERM, then closes it and returns 0.
  */
 export async function webCommand(args: readonly string[]): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
       [
-        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--tls-cert <file> --tls-key <file>] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>]",
+        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--tls-cert <file> --tls-key <file>] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>] [--max-output-tokens <n>] [--token-file <file>]",
         "",
         "Start the Omega Chat web GUI — a dependency-free local web chat over the same runtime as",
         "`omega chat`. Binds 127.0.0.1 (local-only) by default and stops on Ctrl-C (SIGINT) or SIGTERM.",
@@ -1783,13 +1811,23 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "  --workspace <dir>    the sandbox root for the agent's file and shell tools (default: cwd).\n  --confine-shell <m>  OS confinement of the agent's shell commands: auto (the default; macOS seatbelt keeps writes\n                       in the workspace and secret paths unreadable), required (refuse a command where it is\n                       unavailable) or off. Without the flag, OMEGA_SHELL_CONFINEMENT, read as omega chat reads it.",
         "  --mind-dir <dir>     use a durable unified mind as the GUI's memory store and Tools-tab",
         "                       capabilities (default: OMEGA_CODE_WORKER_MIND_DIR; unset = in-memory).",
+        "  --max-output-tokens <n>",
+        "                       hold every model call's output at or below n tokens.",
+        "  --token-file <file>  write the login token to this file (mode 0600), for a start with no terminal. The file",
+        "                       stays on disk when omega web stops. SIGUSR2 makes omega web write a new token to it.",
         "",
         "OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given.",
         "",
-        "The GUI has no authentication. Requests whose Host is not 127.0.0.1, localhost or [::1], or",
-        "whose Origin is not this server's own page, are refused with 403 (blocks other websites and",
-        "DNS rebinding). --host 0.0.0.0 (or any non-loopback address) is refused unless --allow-remote",
-        "is given; then only the Origin check applies. Use --tls-cert and --tls-key for direct HTTPS.",
+        "The address it prints holds a login token that works once, within 10 minutes of the start: open it",
+        "in your browser. For another browser, or once it is used or expired, press Enter in the terminal that",
+        "runs omega web: it prints a new address, and open chats go on. Without that login every /api/ request",
+        "is refused with 401. When the output is not a terminal the token is left out of it, so pass",
+        "--token-file and open http://<host>:<port>/?token=<token> (https with --tls-cert).",
+        "",
+        "Requests whose Host is not 127.0.0.1, localhost or [::1], or whose Origin is not this server's",
+        "own page, are refused with 403 (blocks other websites and DNS rebinding). --host 0.0.0.0 (or any",
+        "non-loopback address) is refused unless --allow-remote is given; then the Host check does not",
+        "apply. Use --tls-cert and --tls-key for direct HTTPS; without them omega web prints a warning on stderr.",
         ""
       ].join("\n")
     );
@@ -1919,28 +1957,35 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   // Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the
   // server the same way Ctrl-C does. The handlers go in before the address is printed, so a supervisor that
   // signals on that line never meets the default action. Both are removed on the first signal.
+  const address = offerNewAddress(() => handle.newLaunchUrl(), tokenFile);
   const stopped = new Promise<void>((resolve) => {
     const stop = (): void => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
-      void handle.close().then(resolve);
+      address.close();
+      const running = handle.runningRequests();
+      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
+      void handle.close(WEB_STOP_TURN_MS).then((cutOff) => {
+        if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
+        process.stderr.write("\nomega web — stopped.\n");
+        resolve();
+      });
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
   });
   if (tokenFile !== undefined) {
     try {
-      mkdirSync(path.dirname(path.resolve(tokenFile)), { recursive: true, mode: 0o700 });
-      writeFileSync(tokenFile, `${new URL(handle.launchUrl).searchParams.get("token") ?? ""}\n`, { encoding: "utf8", mode: 0o600 });
-      chmodSync(tokenFile, 0o600);
+      writeLaunchToken(tokenFile, handle.launchUrl);
     } catch (error) {
+      address.close();
       await handle.close();
       process.stderr.write(`\n  ⚠ Failed to write --token-file: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
       return 1;
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${address.listening() ? "  It opens once. Press Enter here for a new address.\n" : ""}${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
   } else {
     process.stdout.write(
       `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}` +
@@ -1954,7 +1999,6 @@ export async function webCommand(args: readonly string[]): Promise<number> {
 // `--confine-shell` on `omega web` (audit L05-F18, decision D4). Declared and imported at the end of the file (imports
 // are hoisted) so the lines above keep the numbers the docs cite; the interface merges into the one declared above.
 import type { SandboxShellConfinementMode } from "@omega/core";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
@@ -2000,51 +2044,65 @@ import { readFileSync } from "node:fs";
 import { ownField, regExpReplace } from "./own-fields.js";
 
 /**
- * Per-start session gate: the printed launch URL carries a single-use launch token valid for 10 minutes.
+ * Per-start session gate: the printed launch URL carries a single-use launch token valid for 10 minutes,
+ * and the person at the server's terminal can have it print another ({@link WebChatServerHandle.newLaunchUrl}).
  * `GET /?token=<launch>` exchanges it once for a time-bounded session token delivered in the URL fragment
  * (`Location: /#s=<token>`) with zero `Set-Cookie` headers, so sibling `127.0.0.1:<port>` servers never
  * receive a browser session cookie. The page script captures the fragment token into page memory, clears
  * the address bar fragment, and sends it in `x-omega-web-session`. Cookie values and browser tokens are
  * never accepted as `Authorization: Bearer`. Runs after the Origin, Host, and Sec-Fetch-Site checks.
  */
-/** The one-time launch address works once, and only for 10 minutes after the server starts. */
+/** A one-time launch address works once, and only for 10 minutes after it was made. */
 const LAUNCH_ADDRESS_TTL_MS = 10 * 60_000;
 /** Browser sessions expire after 8 hours instead of remaining valid for the process lifetime. */
 const BROWSER_SESSION_TTL_MS = 8 * 60 * 60_000;
+/** How many browsers can be logged in at once; one more ends the oldest login. */
+const MAX_BROWSER_SESSIONS = 16;
 /** Custom header the web chat page sets from its in-memory fragment session token. */
 const WEB_SESSION_HEADER = "x-omega-web-session";
 
 function webSessionGate(portOf: () => number) {
   const name = () => `omega_web_session_${String(portOf())}`;
   const handleSession = randomBytes(32).toString("base64url");
-  let browserSession: { readonly value: string; readonly expiresAt: number } | undefined;
-  const launchToken = randomBytes(32).toString("base64url");
-  let launch: string | undefined = launchToken;
-  const issuedAt = Date.now();
+  // One per address opened, the oldest first. A new login does not end the others.
+  const browserSessions: { readonly value: string; readonly expiresAt: number }[] = [];
+  const issue = () => ({ token: randomBytes(32).toString("base64url"), issuedAt: Date.now(), used: false });
+  let launch = issue();
+  const replaced: string[] = [];
   const refuse = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed when it started" }));
+    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed, or press Enter in its terminal for a new one; if it printed no token, start it with --token-file <file>" }));
     return true;
   };
   // A used or expired address is told apart from a wrong one only by holding the right token: a fixed 403, nothing echoed.
   const spent = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(403, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" }));
+    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" }));
     return true;
   };
   return {
-    launchToken,
+    launchToken: launch.token,
+    /** Replace the launch token with a new one, good for one login within {@link LAUNCH_ADDRESS_TTL_MS}. Only this process can ask for it. */
+    renew(): string {
+      replaced.push(launch.token);
+      if (replaced.length > MAX_BROWSER_SESSIONS) replaced.shift();
+      launch = issue();
+      return launch.token;
+    },
     cookie: () => `${name()}=${handleSession}`,
     /** True when the request was answered here: a launch exchange, or a refused /api/ request. */
     answer(req: import("node:http").IncomingMessage, url: URL, res: import("node:http").ServerResponse): boolean {
       if (req.method === "GET" && url.pathname === "/" && url.searchParams.has("token")) {
-        if (!sameSecret(url.searchParams.get("token") ?? "", launchToken)) return refuse(req, res);
-        if (launch === undefined || Date.now() - issuedAt > LAUNCH_ADDRESS_TTL_MS) return spent(req, res);
-        launch = undefined;
+        const offered = url.searchParams.get("token") ?? "";
+        if (replaced.some((token) => sameSecret(offered, token))) return spent(req, res);
+        if (!sameSecret(offered, launch.token)) return refuse(req, res);
+        if (launch.used || Date.now() - launch.issuedAt > LAUNCH_ADDRESS_TTL_MS) return spent(req, res);
+        launch.used = true;
         const minted = randomBytes(32).toString("base64url");
-        browserSession = { value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS };
+        browserSessions.push({ value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS });
+        if (browserSessions.length > MAX_BROWSER_SESSIONS) browserSessions.shift();
         // Deliver the minted session only via URL fragment (never Set-Cookie): fragments are origin/page-scoped
         // and never transmitted to sibling 127.0.0.1 ports or over HTTP requests.
         res.writeHead(303, {
@@ -2059,10 +2117,7 @@ function webSessionGate(portOf: () => number) {
       // Never accept session cookies or browser tokens via Authorization: Bearer.
       const offeredHeader = webSessionHeaderOf(req);
       if (offeredHeader !== undefined) {
-        const activeBrowser =
-          browserSession !== undefined &&
-          Date.now() <= browserSession.expiresAt &&
-          sameSecret(offeredHeader, browserSession.value);
+        const activeBrowser = browserSessions.some((session) => Date.now() <= session.expiresAt && sameSecret(offeredHeader, session.value));
         return activeBrowser ? false : refuse(req, res);
       }
       const offeredCookie = webSessionCookieOf(req, name());

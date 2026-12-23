@@ -39,6 +39,7 @@ npx @future-agi/omega web --workspace scratch
 
 ```text title="Example output (your port will differ)"
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
+  It opens once. Press Enter here for a new address.
 ```
 
 Open the printed address, token and all: it works once, in one browser ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
@@ -55,12 +56,12 @@ npx @future-agi/omega web --backend gateway --port 8919 --workspace scratch
 
 ### Send a turn from a script
 
-A script signs in first: the printed address's token makes a session cookie, which `curl` keeps in a jar.
+A script signs in first: the printed address redirects to one that holds the session.
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -c jar.txt -o /dev/null 'http://127.0.0.1:8919/?token=<token>'
-curl -s -b jar.txt http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
+session=$(curl -s -o /dev/null -D - 'http://127.0.0.1:8919/?token=<token>' | tr -d '\r' | sed -n 's/^[Ll]ocation: \/#s=//p')
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
   -d '{"message": "Can I return a gift?", "sessionId": "demo"}'
 ```
 
@@ -68,7 +69,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one closes the server and exits 0. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
+Press Ctrl-C, or send `SIGTERM`: the server closes, prints `omega web — stopped.` and exits 0. Running turns get 5 seconds, then callers get an error without the unfinished text. A second signal exits at once. Sessions and traces end with the process, and so does memory without `--mind-dir`.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -128,12 +129,15 @@ The session is what stops another program or user on the same machine: without t
 | `--spec <file>` | the built-in agent | An agent spec to serve instead of `omega-web-chat` |
 | `OMEGA_CHAT_LIVE` | unset | Selects `gateway` when no `--backend` is given |
 | `--port <n>` | `0` | The port, 0 to 65535. `0` lets the system pick a free one |
-| `--host <h>` | `127.0.0.1` | The bind address. A non-loopback address needs `--allow-remote` |
+| `--host <h>` | `127.0.0.1` | The bind address. An IPv6 address works with or without brackets: `::1` or `[::1]`. A non-loopback address needs `--allow-remote` |
 | `--allow-remote` | off | Allow a non-loopback `--host` |
 | `--tls-cert <file>` | unset | PEM certificate for direct HTTPS; must be paired with `--tls-key` |
 | `--tls-key <file>` | unset | PEM private key for direct HTTPS; must be paired with `--tls-cert` |
 | `--workspace <dir>` | the current directory | The sandbox root for the agent's file and shell tools |
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
+| `--tools <set>` | `all` | The tools the agent is shown: `all`, `core` (no browser tools), `none`, or a comma list of names |
+| `--confine-shell <mode>` | `auto` | How the operating system confines shell commands: `auto`, `required` or `off` ([What the agent may do](#what-the-agent-may-do)) |
+| `--token-file <file>` | | Write the one-time token to this file (mode 0600). Without a terminal the printed address leaves the token out, so a service needs it. The file stays on disk when the server stops. `SIGUSR2` makes the server write a new token to it |
 
 **The model: `--backend` and `OMEGA_CHAT_LIVE`.** With no `--backend`, the GUI serves `echo`, unless `OMEGA_CHAT_LIVE` holds any non-empty value, which selects `gateway`.
 
@@ -155,6 +159,8 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 **Where it listens: `--port` and `--host`.** `--port` takes a whole number from 0 to 65535. Anything else exits 1 before the server binds. With `0`, read the port from the `running at` line. Keep `--host` on a loopback address. Any other address, `0.0.0.0` included, exits 1 before the server binds unless `--allow-remote` is given; with it, the server prints a warning on stderr and starts, with only the `Origin` check between the network and the agent's tools.
 
+**A new login address: Enter and `--token-file`.** Enter in the server's terminal prints a new address. Without a terminal, start the server with `--token-file <file>` and send it `SIGUSR2` (`kill -USR2 <pid>`, not on Windows): it writes a new token there. A new address replaces the last one. Browsers already logged in stay so for 8 hours, up to 16 of them, and their chats go on.
+
 **Which agent: `--spec`.** `--spec <file>` serves your agent spec on the GUI's model and toolkit, as above. A missing or invalid spec exits 1 before the server binds.
 
 **What it acts on and remembers: `--workspace` and `--mind-dir`.** The sandbox is rooted at `--workspace`, so point it at a directory you are willing to let the model change. With `--mind-dir`, or `OMEGA_CODE_WORKER_MIND_DIR`, a store on disk replaces the in-process memory store and feeds the Memory and Capabilities views. Sessions and traces stay in the process either way.
@@ -170,7 +176,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 By default `omega web` serves one built-in agent, `omega-web-chat`, with session memory and automatic learning that promotes a correction at once (`promoteAfter: 1`). `--spec <file>` serves your agent spec instead, on the model `--backend` picked; its `tools` list can only narrow the web toolkit, and its `sandbox` and `handoffs` are dropped. The toolkit offers the model file, shell, search and web tools, and browser tools when this machine has a Playwright Chromium or a supported system Chrome, Chromium or Edge; without one, `GET /api/tools` lists the browser as unavailable in its notes. Nobody is at the page to answer an approval, so the server decides each call:
 
 - File writes and edits run, inside the sandbox rooted at `--workspace`. The paths `.git`, `.env`, `.ssh`, `secrets` and `.omega` are off-limits, and so are the credential stores under your home (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`); the commands `rm`, `sudo`, `shutdown`, `reboot`, `mkfs` and `dd` are denied.
-- Shell commands are risk-classified: low and moderate risk run, high and critical risk are refused.
+- Shell commands are risk-classified: low risk runs, and moderate, high and critical risk are refused. So is a low-risk command `omega chat` would ask about, such as a write outside `--workspace`. `GET /api/posture` and the Safety view show the rule.
 - In a directory with reduced trust, one you marked reduced in `omega chat` or one with no trust decision, only tools that read inside the workspace run. A tool that reaches the network asks first, and nobody at the page can answer, so it is refused: `fetch_url`, `web_search`, `web_fetch`, the browser tools and any other tool that declares `openWorld` or a network permission. A model could otherwise send a file it read to another host, in a URL or a search query.
 - In such a directory the server prints one line at start saying so. Each refusal names the way out: run `omega permissions trust-directory trusted` in that directory, at a terminal, or make the request from `omega chat`, which asks you first.
 - The toolkit holds only Omega's own tools. Any other tool, whatever its name, runs here only when it is defined in code or imported from OpenAPI and declares itself read-only. An MCP, forged, team-written or composite tool, or one with no provenance, is refused even when it declares itself read-only.
@@ -189,20 +195,31 @@ The agent: `packages/cli/src/web-command.ts:134-146`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters |
-| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A caveat also arrives as a last `{ delta }` before `done` |
-| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `{ error }` with the reason and what to change ([Failed turns](#failed-turns)) |
+| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A turn that fails before its first text gets the status and JSON of `POST /api/chat` instead of a stream. A caveat also arrives as a last `{ delta }` before `done` |
+| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first, failed ones included. Each entry has `runId` (not on a failed turn), `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `error`, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
 `image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
 
+### Failed turns
+
+| Status | When |
+| --- | --- |
+| `429` | The model endpoint limits how often it answers |
+| `502` | The endpoint refused the key, the model or the request, answered with an error, cannot be reached, or broke off its answer |
+| `503` | The endpoint is overloaded, or the server is stopping and cancelled the turn |
+| `504` | The endpoint sent nothing for too long |
+| `500` | Any other failure, in its own words |
+| `401`, `403` | Never the endpoint: this server's own login |
+
 ### Eval
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
   -d '{"cases": [{"input": "hello world", "expectContains": "HELLO"}, {"input": "xyz", "expectContains": "absent"}]}'
 ```
 

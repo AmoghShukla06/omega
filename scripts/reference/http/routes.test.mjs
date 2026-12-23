@@ -21,7 +21,9 @@ test("omega web: the 17 routes of the source, with methods, handlers and bodies"
   );
   const chat = routes.find((r) => r.path === "/api/chat");
   assert.deepEqual(chat.requestBody.map((f) => f.name), ["message", "sessionId", "image"]);
-  assert.deepEqual(chat.responses.map((r) => r.status), ["200", "400", "500"]);
+  assert.deepEqual(chat.responses.map((r) => r.status), ["200", "400", "429", "500", "502", "503", "504"]);
+  assert.deepEqual(chat.responses.at(-1).keys.map((k) => k.name), ["error"]);
+  assert.deepEqual(routes.find((r) => r.path === "/api/eval").responses.map((r) => r.status), ["200", "400", "503"]);
   assert.deepEqual(chat.responses[0].keys.filter((k) => !k.optional).map((k) => k.name), ["reply", "runId"]);
   assert.equal(routes.find((r) => r.path === "/").responses[0].contentType, "text/html");
   assert.match(routes.find((r) => r.path === "/api/tools").summary, /^The Tools tab's data/);

@@ -282,7 +282,7 @@ describe("omega web — dependency-free web chat GUI", () => {
     const data = (await (await apiFetch(handle, `/api/posture`)).json()) as {
       posture: {
         sandbox: { rootConfined: boolean; inheritEnv: boolean; forbiddenPaths: string[]; deniedCommands: string[] };
-        approval: { policy: string; denied: string[] };
+        approval: { policy: string; autoApprove: string[]; denied: string[] };
         memory: { scope: string };
       };
     };
@@ -292,6 +292,8 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(data.posture.sandbox.deniedCommands).toContain("rm");
     expect(data.posture.approval.policy).toBe("fail-closed");
     expect(data.posture.approval.denied).toContain("critical");
+    expect(data.posture.approval.denied).toContain("moderate"); // the gate refuses it, so the tab says so
+    expect(data.posture.approval.autoApprove).not.toContain("moderate");
     expect(data.posture.memory.scope).toBe("session");
   });
 
@@ -1066,9 +1068,14 @@ describe("omega web — CLI entry (webCommand)", () => {
     run = startWebCommand(["--help"]);
     expect(await settleOrStart(run)).toBe(0);
     const help = run.stdout();
-    for (const flag of ["--backend", "--port", "--host", "--workspace", "--mind-dir"]) {
-      expect(help).toContain(flag);
+    for (const flag of ["--backend", "--model", "--max-output-tokens", "--spec", "--tools", "--port", "--host", "--allow-remote", "--workspace", "--confine-shell", "--mind-dir", "--token-file"]) {
+      expect(help.split("\n")[0], flag).toContain(flag); // the usage line
+      expect(help, flag).toMatch(new RegExp(`^ {2}${flag}\\b`, "m")); // its own entry
     }
+    // The printed address is a login, and the file it can be written to outlives the server.
+    expect(help).not.toContain("has no authentication");
+    expect(help).toMatch(/login token that works once, within 10 minutes/);
+    expect(help).toMatch(/stays on disk when omega web stops/);
     expect(help).toMatch(/Omega Connect vendor/);
     expect(help).toContain("OMEGA_MODEL_BASE_URL");
     expect(help).not.toContain("OMEGA_CHAT_LIVE + OMEGA_MODEL_*");

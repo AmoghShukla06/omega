@@ -40,7 +40,7 @@
       "packages/cli/src/deploy-command.ts:2188-2215": [{ "text": "emit(", "sha": "042d79b417ab" }],
       "packages/cli/src/deploy-command.ts:2612-2618": [{ "text": "`Deployed ${deployed.name} revision ${deployed.revision} to local Docker${deployed.previousRevision === null ? \"\" : ` (replaced revision ${deployed.previousRevision})`}`,", "sha": "a8000aca238b" }],
       "packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62": [{ "text": "it(\"says why on stderr, answers /health 503 with the refusal reason, and reports it in /studio/v1/info\", { timeout: 60_000 }, async () => {", "sha": "04904c944c55" }],
-      "packages/cli/src/serve-command.ts:212-220": [{ "text": "let parsed: ServeArgs;", "sha": "5d7747d9c9c6" }],
+      "packages/cli/src/serve-command.ts:212-220": [{ "text": "let parsed: ServeArgs;", "sha": "30f03bd6bd65" }],
       "packages/cli/src/serve-command.ts:79-80": [{ "text": "{ names: [\"--token-file\"], value: \"<path>\", help: `read the bearer token from this file (else ${SERVE_TOKEN_ENV})`, apply: (d, v) => { d.tokenFile = v; } },", "sha": "8954100ca3f9" }],
       "packages/studio-adapter-bridge/src/process.ts:1002-1019": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
       "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],

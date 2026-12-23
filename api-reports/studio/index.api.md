@@ -4310,6 +4310,7 @@ export interface StudioWorkerHostOptions {
     // (undocumented)
     readonly reload?: StudioReloadMode;
     readonly root: string;
+    readonly serveRetryMs?: number;
     readonly startupMode?: StudioWorkerLaunchMode;
     // (undocumented)
     readonly target: StudioWorkerTarget;

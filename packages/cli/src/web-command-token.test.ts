@@ -2,8 +2,10 @@
 // session token sent via `x-omega-web-session` (never via `Set-Cookie` and never accepted as `Authorization: Bearer`).
 // Every /api/ request needs that session; the Origin, Host, and Sec-Fetch-Site checks still apply on top.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { createWebChatServer, webCommand, type WebChatServerHandle } from "./web-command.js";
 
 interface Answer { readonly status: number; readonly body: string; readonly headers: Record<string, string | string[] | undefined> }
@@ -183,8 +185,59 @@ describe("omega web — per-start token", () => {
     expect((await exchange(handle)).status).toBe(303);
     const reused = await exchange(handle);
     expect(reused.status).toBe(403);
-    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" });
+    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" });
     expect(reused.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("the public docs quote the answer to a used address word for word", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    await exchange(handle);
+    const { reason } = JSON.parse((await exchange(handle)).body) as { reason: string };
+    const docs = fileURLToPath(new URL("../../../docs/public-docs/", import.meta.url));
+    const quotes: string[] = [];
+    for (const page of readdirSync(docs, { recursive: true, encoding: "utf8" })) {
+      // A release page keeps the words of its own release.
+      if (!page.endsWith(".md") || page.startsWith("releases")) continue;
+      for (const [, quoted] of readFileSync(`${docs}${page}`, "utf8").matchAll(/`(this address was already used[^`]*)`/g)) quotes.push(`${page}: ${quoted!}`);
+    }
+    expect(quotes).toEqual([`get-started/see-your-run.md: ${reason}`]);
+  });
+
+  it("the running server gives a new address: the last one stops working, open pages stay logged in and chats go on", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const traces = async (session: string) => raw(handle!.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": session } });
+    const first = fragmentSessionOf(await exchange(handle));
+    await raw(handle.port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, "x-omega-web-session": first }, body: chat("before the new address") });
+
+    const unopened = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    const next = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    expect(new Set([launchToken(handle), unopened, next]).size).toBe(3);
+    for (const dead of [launchToken(handle), unopened]) expect((await exchange(handle, dead)).status).toBe(403);
+    const second = fragmentSessionOf(await exchange(handle, next));
+    expect((await exchange(handle, next)).status, "the new address also works once").toBe(403);
+    for (const session of [first, second]) {
+      const answer = await traces(session);
+      expect(answer.status).toBe(200);
+      expect(answer.body).toContain("before the new address");
+    }
+  });
+
+  it("a new address has its own 10 minutes, and the number of logins is bounded", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    handle = await createWebChatServer({ backend: "echo" });
+    const first = fragmentSessionOf(await exchange(handle));
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    const late = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    expect((await exchange(handle, late)).status).toBe(303);
+    const expired = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
+    expect((await exchange(handle, expired)).status).toBe(403);
+    let last = "";
+    for (let i = 0; i < 16; i += 1) last = fragmentSessionOf(await exchange(handle, new URL(handle.newLaunchUrl()).searchParams.get("token")!));
+    const status = async (session: string) => (await raw(handle!.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": session } })).status;
+    expect(await status(first)).toBe(401);
+    expect(await status(last)).toBe(200);
   });
 
   it("the Origin and Host checks still apply", async () => {
@@ -281,7 +334,7 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
     vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
     const late = await exchange(handle);
     expect(late.status).toBe(403);
-    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" });
+    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" });
     expect(late.headers["set-cookie"]).toBeUndefined();
     expect(late.body).not.toContain(launchToken(handle));
   });
@@ -334,6 +387,8 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
     process.stdout.write = ((chunk: string | Uint8Array) => { out.push(String(chunk)); return true; }) as typeof process.stdout.write;
     let done: Promise<number> | undefined;
     const before = process.listeners("SIGINT");
+    const beforeRenewal = process.listeners("SIGUSR2");
+    const renewals = () => process.listeners("SIGUSR2").filter((one) => !beforeRenewal.includes(one));
     try {
       done = webCommand(["--backend", "echo", "--port", "0", "--token-file", tokenFile]);
       for (let i = 0; i < 1000 && !out.join("").includes("running at"); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -357,9 +412,18 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
       expect(exchanged.status).toBe(303);
       expect(exchanged.headers["set-cookie"]).toBeUndefined();
       expect(fragmentSessionOf(exchanged)).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+      if (process.platform !== "win32") {
+        expect(renewals()).toHaveLength(1);
+        (renewals()[0] as (signal: string) => void)("SIGUSR2");
+        const renewed = readFileSync(tokenFile, "utf8").trim();
+        expect(renewed).not.toBe(token);
+        expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+        expect((await raw(port, { method: "GET", path: `/?token=${renewed}`, headers: LOCAL })).status).toBe(303);
+      }
     } finally {
       for (const listener of process.listeners("SIGINT").filter((one) => !before.includes(one))) (listener as (signal: string) => void)("SIGINT");
       await done;
+      expect(renewals()).toEqual([]);
       rmSync(dir, { recursive: true, force: true });
     }
   });

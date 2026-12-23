@@ -8,7 +8,7 @@ Declare HTTP handlers and middleware in `omega.studio.json` for `omega serve`. E
 
 <details><summary>Source</summary>
 
-Mount registration: `packages/agent-server/src/serve/agent-server.ts:516-517`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:28-31`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:448-451`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
+Mount registration: `packages/agent-server/src/serve/agent-server.ts:518-519`; first matching mount: `packages/agent-server/src/serve/mounts/index.ts:28-31`; custom matching: `packages/agent-server/src/serve/mounts/custom.ts:448-451`. Trusted module loading: `packages/agent-server/src/serve/mounts/custom.ts:238-264`.
 
 </details>
 

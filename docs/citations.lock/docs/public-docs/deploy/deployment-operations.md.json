@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/deployment-operations.md": {
       "packages/agent-server/src/channels/slack-handler.ts:1134-1157": [{ "text": "async function startRun(actor: SlackChannelActor, item: ChannelInboxItem<MessageEvent>, threadId: string, input: string | ContentPart[], idempotencyKey: string): Promise<string> {", "sha": "75ecf2673c7d" }],
       "packages/agent-server/src/deploy/local-docker.ts:96-97": [{ "text": "// No managed authority, so no fenced control path: stop and start the labelled container itself.", "sha": "a56093e618e4" }],
-      "packages/agent-server/src/serve/agent-server.ts:512-513": [{ "text": "const stopped = studio!.deploymentStop.state().stopped;", "sha": "7e89ea3e575e" }],
+      "packages/agent-server/src/serve/agent-server.ts:514-515": [{ "text": "const stopped = studio!.deploymentStop.state().stopped;", "sha": "7e89ea3e575e" }],
       "packages/agent-server/src/serve/auth/actions.ts:42-44": [{ "text": "getInfo: { resource: \"server\", action: \"read\" },", "sha": "68e96064cd05" }],
       "packages/agent-server/src/serve/front-server.ts:367-372": [{ "text": "// Canonicalize the public control aliases before mount selection and authorization, without changing req.", "sha": "390a8820f5cd" }],
       "packages/agent-server/src/serve/front-server.ts:369-372": [{ "text": "if (pathname === \"/deployment/stop\" || pathname === \"/deployment/resume\") {", "sha": "8737515f36f0" }],

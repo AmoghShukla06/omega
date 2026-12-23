@@ -7,7 +7,7 @@
       "examples/docs/how-to/deploy/langgraph-names/langgraph-names.test.ts:112-176": [{ "text": "async function assertSteps(result: Result, language: string) {", "sha": "22422d484f8a" }],
       "examples/docs/how-to/deploy/langgraph-names/langgraph-names.test.ts:227-259": [{ "text": "test(\"LangGraph names from both SDKs on one local server\", { timeout: 120_000 }, async (t) => {", "sha": "ecdbf95673ac" }],
       "examples/docs/how-to/deploy/langgraph-names/langgraph_names.py:33-93": [{ "text": "# Step 3: replace the whole config, read versions newest first, and activate version 1.", "sha": "17af9ee4de2f" }],
-      "packages/cli/src/runs-remote.ts:866": [{ "text": ": `${human(`${frame.id ?? \"-\"}  ${frame.event}  ${frame.data}`, 2000)}\\n`;", "sha": "7217dad723fb" }],
+      "packages/cli/src/runs-remote.ts:869": [{ "text": ": `${human(`${frame.id ?? \"-\"}  ${frame.event}  ${frame.data}`, 2000)}\\n`;", "sha": "7217dad723fb" }],
       "packages/core/src/framework.ts:3895-3896": [{ "text": "export function defineWorkflow(options: DefineWorkflowOptions): OmegaWorkflow {", "sha": "a7c695722db4" }],
       "packages/core/src/framework.ts:5757-5771": [{ "text": "/** The checked `stepDefaults` of `defineWorkflow`, or undefined when none are set. */", "sha": "af29054dfe17" }],
       "packages/sdk/src/remote/assistant-keywords.ts:133-193": [{ "text": "/** The refusal for an option that is neither supported nor one of LangGraph's: a typo or a plain-body field is named, not dropped. */", "sha": "125a0bea65d6" }],

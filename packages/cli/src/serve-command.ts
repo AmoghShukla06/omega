@@ -9,7 +9,7 @@ import {
   prepareManagedRevisionServer, type AgentServerOptions, type AgentServerHandle, type ManagedRevisionServer, type ServeToken
 } from "@omega/agent-server";
 import { checkStudioRunStoreUrl, normalizeStudioOrigin } from "@omega/studio";
-import { isOmegaCliUsageError } from "./cli-strict-flags.js";
+import { isOmegaCliUsageError } from "./cli-strict-flags.js"; import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
 import { readServeChannelsConfig, serveChannelStartupRefusal, type ServeChannelsConfig } from "./serve-channels-config.js";
 
 /** Where `omega serve` keeps runs, relative to the project directory, unless --store names another file. */
@@ -145,7 +145,7 @@ export function serveHelp(): string {
     "Try this call, deploy and sample operations, and stopping, resuming and erasing the deployment, are for the deployment's operator only;",
     "an app user is refused with 403 forbidden at the front server.",
     "The project's code runs in a worker",
-    `process; a worker that exits is started again.\n${STUCK_APPROVAL_RECOVERY_HELP}`,
+    `process; a worker that exits is started again. After 3 exits within 30 s the server waits before the next start: 30 s,\nthen longer each time, up to 5 minutes. Each exit, wait and restart is a line on stderr.\n${STUCK_APPROVAL_RECOVERY_HELP}`,
     "On a non-loopback --host with no auth handler the page stays off, and the server says so, unless --studio is given.",
     "",
     `GET/HEAD /health needs no bearer token; GET/HEAD /docs and /studio/v1/openapi.json are token-free but origin-checked.`,
@@ -217,7 +217,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
   } catch (error) {
     io.printError(error instanceof ServeTokenError || error instanceof Error ? error.message : String(error));
     return isOmegaCliUsageError(error) ? 2 : 1;
-  }
+  } const warning = sharedTokenFileWarning(token); if (warning !== undefined) io.printError(`omega serve: ${warning}`);
   const options: AgentServerOptions = {
     projectPath: parsed.projectPath, host: parsed.host, port: parsed.port, token: token.token ?? token.digest, storePath: parsed.storePath,
     ...serveTokenSourceOption(token),

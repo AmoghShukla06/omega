@@ -26,7 +26,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 <details><summary>Source</summary>
 
 - `packages/core/src/connectors.ts:1150`
-- `packages/agent-server/src/serve/agent-server.ts:319`
+- `packages/agent-server/src/serve/agent-server.ts:320`
 - `packages/studio-adapter-bridge/src/events.ts:367`
 - `packages/core/src/runtime.ts:2736-2738`
 - `packages/core/src/contexts.ts:167`
