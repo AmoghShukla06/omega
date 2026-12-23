@@ -54,6 +54,7 @@ import {
   ShellReadingTooLarge,
   TOO_LARGE_TO_GRADE,
   omegaShellCommandWords,
+  shellCommandChains,
   spendShellReading,
   withinShellReadBudget,
   type OmegaShellCommandWords
@@ -955,42 +956,43 @@ function findPackageRunnerSubcommand(program: string, args: readonly string[]): 
   return firstNonRemote;
 }
 
-function splitUnquotedPipes(command: string): string[] {
-  const stages: string[] = [];
-  let current = "";
-  let quote: "'" | '"' | null = null;
-  let escaped = false;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (escaped) {
-      current += ch;
-      escaped = false;
-      continue;
+/**
+ * Whether `text`, read from any of `starts` (ascending) to its end, pipes into an interpreter that takes its program from
+ * its input. The part after each single unquoted `|` is a stage. The starts are read last first, and a reading ends where
+ * an earlier one stood in the same state: all that follows is known to hold none. Stages can overlap only when the quotes
+ * read differently from two starts; past {@link ShellReadBudget.CEILING} characters of such overlap the answer is yes.
+ */
+function pipesIntoCodeReader(text: string, starts: readonly number[]): boolean {
+  if (!text.includes("|")) return false;
+  const seen = new Uint8Array(text.length); // per character, one bit for each state it was read in
+  let left = ShellReadBudget.CEILING + text.length;
+  const read = (from: number, visit: (at: number, state: number) => boolean): number => {
+    let quote = 0; // 1 in '…', 2 in "…"
+    let escaped = false;
+    let at = from;
+    for (; at < text.length && visit(at, escaped ? 8 << quote : 1 << quote); at += 1) {
+      const ch = text[at]!;
+      if (escaped) escaped = false;
+      else if (ch === "\\" && quote !== 1) escaped = true;
+      else if (quote !== 0) quote = ch === (quote === 1 ? "'" : '"') ? 0 : quote;
+      else if (ch === "'" || ch === '"') quote = ch === "'" ? 1 : 2;
     }
-    if (ch === "\\" && quote !== "'") {
-      current += ch;
-      escaped = true;
-      continue;
-    }
-    if (quote !== null) {
-      current += ch;
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-    if (ch === "|" && command[i + 1] !== "|" && command[i - 1] !== "|") {
-      stages.push(current.trim());
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  if (current.trim().length > 0) stages.push(current.trim());
-  return stages;
+    return at;
+  };
+  const pipe = (at: number, state: number): boolean => state === 1 && text[at] === "|" && text[at + 1] !== "|" && text[at - 1] !== "|";
+  const readsStdin = (from: number): boolean => {
+    const stage = text.slice(from, read(from, (at, state) => !pipe(at, state)));
+    left -= stage.length;
+    return left < 0 || interpreterStageReadsStdin(stage.trim());
+  };
+  let found = false;
+  for (let index = starts.length - 1; index >= 0 && !found; index -= 1) read(starts[index]!, (at, state) => {
+    if ((seen[at]! & state) !== 0) return false;
+    seen[at]! |= state;
+    found = pipe(at, state) && readsStdin(at + 1);
+    return !found;
+  });
+  return found;
 }
 
 function interpreterStageReadsStdin(segment: string): boolean {
@@ -1009,16 +1011,17 @@ function interpreterStageReadsStdin(segment: string): boolean {
  * `echo ... | base64 -d | node`).
  */
 export function hasPipedCodeReadingInterpreter(command: string): boolean {
-  const segments = splitOmegaShellCommandSegments(command);
-  const lines = [command, ...segments.all];
-  for (const line of lines) {
-    const stages = splitUnquotedPipes(line);
-    if (stages.length < 2) continue;
-    for (let idx = 1; idx < stages.length; idx += 1) {
-      if (interpreterStageReadsStdin(stages[idx]!)) return true;
+  const chains = shellCommandChains(command);
+  if (pipesIntoCodeReader(command, [0])) return true;
+  return chains.some(({ words, starts }) => {
+    const wordAt: number[] = [];
+    let length = 0;
+    for (const word of words) {
+      wordAt.push(length);
+      length += word.length + 1;
     }
-  }
-  return false;
+    return pipesIntoCodeReader(words.join(" "), starts.flatMap((start) => wordAt[start] ?? []));
+  });
 }
 
 const SAFE_GIT_ENV_VARIABLES = /^(?:GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)|GIT_TERMINAL_PROMPT|GIT_PAGER_IN_USE|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)$/i;

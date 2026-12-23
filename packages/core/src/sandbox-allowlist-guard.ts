@@ -143,7 +143,7 @@ const LEGACY_ARITHMETIC = /\$\[/;
 /** `${a[x]}`, `${#a[x]}`, `${!a[x]}`: a subscript that is not a plain integer, `@` or `*` is evaluated as arithmetic. */
 const EXPANDED_SUBSCRIPT = /\$\{[!#]?[A-Za-z_]\w*\[(?!(?:-?\d+|[@*])\])/;
 /** `a[x]=1`, `a[x]+=1` (also inside a quoted `declare 'a[x]=1'`) and `a=([x]=1)`: the subscript is evaluated as arithmetic. */
-const ASSIGNED_SUBSCRIPT = /\](?<=(?<![^\s;&|(){'"])(?:[A-Za-z_]\w*)?\[(?!(?:-?\d+|[@*])\])[^\]\n]*\])\+?=/;
+const ASSIGNED_SUBSCRIPT = /\](?<=(?<![^\s;&|(){'"])(?:[A-Za-z_]\w*)?(?!\[(?:-?\d+|[@*])\])\[[^\]\n]*\])\+?=/;
 /** `${y:x}` and `${y:1:x}`: a substring offset or length is evaluated as arithmetic (`:-`, `:=`, `:?`, `:+` are not). */
 const SUBSTRING_EXPANSION = /(?:\$\{[A-Za-z_]\w*|\](?<=\$\{[A-Za-z_]\w*\[[^\]\n]*\])):(?![-=?+])\s*(?!-?\d+\s*(?::\s*-?\d+\s*)?\})/;
 /** `${!x}`: the value of `x` names another variable or a subscript, which bash evaluates as arithmetic. */

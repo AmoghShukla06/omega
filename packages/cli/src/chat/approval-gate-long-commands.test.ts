@@ -4,9 +4,10 @@ import {
   looksOpaqueOrEgressCapable,
   looksUnclassifiedDestructive,
   looksUntrustedArtifactExecution,
+  terminalCommandEscalation,
 } from "./approval-gate.js";
 
-const LENGTH = 10_000;
+const LENGTH = 20_000;
 
 /** In step with the text, four times the text takes 4 times as long; with its square, 16 times. */
 function growsWithTheText(read: (text: string) => unknown, unit: string): void {
@@ -34,20 +35,29 @@ describe("the chat's checks of a very long command", () => {
   it.each(["find ", "dd ", "truncate ", "git clean "])(
     "it is checked for mass deletes at the pace of its length, case %#",
     (unit) => {
-      growsWithTheText(looksUnclassifiedDestructive, unit);
+      growsWithTheText((command) => terminalCommandEscalation(command), unit);
     },
   );
 
-  it.each(["php ", "ssh ", "git -c ", "sqlite3 ", "awk ", "sed ", "npm ", "a"])(
-    "it is checked for code and network use at the same pace, case %#",
-    (unit) => {
-      growsWithTheText(looksOpaqueOrEgressCapable, unit);
-    },
-  );
+  it.each([
+    "php ",
+    "ssh ",
+    "git -c ",
+    "sqlite3 ",
+    "awk ",
+    "sed ",
+    "npm ",
+    "env ",
+    "sudo ",
+    "exec ",
+    "xargs ",
+  ])("it is checked for code and network use at the same pace, case %#", (unit) => {
+    growsWithTheText((command) => terminalCommandEscalation(command), unit);
+  });
 
   it("it is checked for downloaded files at the same pace", () => {
     growsWithTheText(
-      (command) => looksUntrustedArtifactExecution(`ls ".omega-artifacts" ${command}`),
+      (command) => terminalCommandEscalation(`ls ".omega-artifacts" ${command}`),
       ";",
     );
   });

@@ -167,6 +167,8 @@ interface Into {
   readonly reading?: ShellLineReading;
   /** Each command's words after brace expansion ({@link omegaShellCommandWordDetails}). */
   readonly details?: OmegaShellCommandWordDetails[];
+  /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
+  readonly chains?: ShellCommandChain[];
 }
 
 /** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
@@ -221,6 +223,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
     into.reading?.commands.push(command.words);
     into.all?.push(command);
+    into.chains?.push({ words: command.words, starts: [0] });
     into.details?.push(commandWords(event.words, event.assignments));
     if (!collectInvocation(event.words, command, depth, into)) into.leaves.push(command);
   }
@@ -244,6 +247,9 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
   const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
   const followed = new Set<string>();
+  const chain = into.chains?.at(-1);
+  // The characters of the words from `start` on, one more for each word: what a text of them costs to read.
+  let left = command.words.reduce((sum, word) => sum + word.length + 1, 0);
   let start = 0;
   let replaced = false;
   for (;;) {
@@ -265,15 +271,14 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.split !== undefined) splits.push([scan.split, start === 0 ? into.leaves : []]);
     if (scan.program <= start) break;
-    const charged = (words: readonly string[]): readonly string[] => {
-      spendShellReading(words.length + words.reduce((sum, word) => sum + word.length, 0));
-      return words;
-    };
-    if (into.all !== undefined) into.all.push({ words: charged(command.words.slice(scan.program)), exact: command.exact.slice(scan.program) });
+    for (let word = start; word < scan.program && word < command.words.length; word += 1) left -= command.words[word]!.length + 1;
+    if (into.all !== undefined || chain !== undefined) spendShellReading(left);
+    chain?.starts.push(scan.program);
+    into.all?.push({ words: command.words.slice(scan.program), exact: command.exact.slice(scan.program) });
     // For the words after expansion, the longer command read before holds every word of this one, so a wrapper repeated
     // in the chain adds nothing.
     if (into.details !== undefined && !followed.has(baseName(literals[scan.program]) ?? "")) {
-      charged(command.words.slice(scan.program));
+      spendShellReading(left);
       into.details.push(commandWords(shellWords.slice(scan.program)));
     }
     start = scan.program;
@@ -521,4 +526,18 @@ export function withinOwnShellReadBudget<T>(budget: ShellReadBudget, check: () =
 /** Charge `characters` of reading to the judgement running now; nothing outside one. Internal. */
 export function spendShellReading(characters: number): void {
   activeBudget?.spend(characters);
+}
+/** One simple command's words, and where in them it and each command its wrappers start begins: `env nice ls` is 0, 1, 2. Internal. */
+export interface ShellCommandChain {
+  readonly words: readonly string[];
+  readonly starts: number[];
+}
+/**
+ * The texts of {@link OmegaShellCommandSegments.all}, each chain of wrappers held once instead of one text per wrapper,
+ * for a reader that can weigh a chain in one pass. It spends what {@link splitOmegaShellCommandSegments} spends. Internal.
+ */
+export function shellCommandChains(line: string): readonly ShellCommandChain[] {
+  const into: Into = { leaves: [], chains: [] };
+  collect(tokensOf(line, into), 0, into);
+  return into.chains!;
 }

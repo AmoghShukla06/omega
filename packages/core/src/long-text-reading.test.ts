@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { resultLinks, resultSnippets } from "./duckduckgo-result-page.js";
 import { firstElementContent, replaceElements, replaceSpans, replaceTags } from "./linear-text.js";
 import {
   allowlistBuiltinHazard,
   allowlistLineHazard,
   allowlistValueHazard,
 } from "./sandbox-allowlist-guard.js";
-import { classifyHardenedCommandRisk } from "./sandbox-command-risk.js";
+import {
+  classifyHardenedCommandRisk,
+  hasPipedCodeReadingInterpreter,
+} from "./sandbox-command-risk.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 import { createDuckDuckGoSearchPort } from "./web-search-providers.js";
 import { createHttpWebFetchPort, htmlToText } from "./web-research.js";
@@ -71,8 +73,16 @@ describe("reading a very long page", () => {
     '<a class="result__a" href="x">',
     'class="result__snippet">',
     "<a ",
-  ])("a long results page is read at the same pace, case %#", async (unit) => {
-    await growsWithTheText((html) => [...resultLinks(html), ...resultSnippets(html)], unit);
+  ])("a search reads a long results page at the same pace, case %#", async (unit) => {
+    const search = (html: string): Promise<unknown> =>
+      createDuckDuckGoSearchPort({
+        fetchImpl: async (url) =>
+          String(url).includes("html") ? page(html)() : new Response("{}", { status: 200 }),
+      }).search("q");
+    const first = '<a class="result__a" href="https://one.example/">One</a>';
+    const read = (text: string): Promise<unknown> => search(first + text);
+    await growsWithTheText(read, unit, 1_500);
+    await growsWithTheText(read, unit);
   });
 });
 
@@ -135,7 +145,7 @@ describe("reading a very long command", () => {
   it.each(['@("', "@(\\", "@('", `!)!('"\\'"\\`])(
     "its groups are found at the same pace, case %#",
     async (unit) => {
-      await growsWithTheText(replaceInnermostExtglobs, unit);
+      await growsWithTheText(replaceInnermostExtglobs, unit, 200_000);
     },
   );
 
@@ -183,7 +193,36 @@ describe("reading a very long command", () => {
   });
 });
 
+describe("reading a very long command to its end", () => {
+  it.each(["1", "-", "a", "a[", " "])(
+    "the allowlist checks read a subscript at the same pace, case %#",
+    async (unit) => {
+      await growsWithTheText((text) => allowlistLineHazard(`echo ${text}]`), unit);
+    },
+  );
+  it.each(["env ", "nice ", `env "A='" `, "env -u '|' "])(
+    "programs that start one another are read at the same pace, case %#",
+    async (unit) => {
+      const read = (text: string): boolean => hasPipedCodeReadingInterpreter(`${text}echo 'a|b'`);
+      await growsWithTheText(read, unit, 6_000);
+    },
+  );
+});
 describe("what a command reads as", () => {
+  it.each([
+    ["env nice echo 'a | python3'", true],
+    ["env nice echo 'a | python3 f.py'", false],
+    ["env nice echo 'a || python3'", false],
+    [`env "A='" nice echo ' | sh '`, true],
+    [`env nice "A='" echo ' | sh'`, false],
+    [`nice echo "' | sh"`, false],
+    [`env -u '|' sh`, true],
+    ["env sh -c 'nice nice cat | node'", true],
+    ["$(env env echo '| sh')", true],
+    ["env ls", false],
+  ])("%j pipes into an interpreter: %j", (command, expected) => {
+    expect(hasPipedCodeReadingInterpreter(command)).toBe(expected);
+  });
   it.each([
     ["ls @(a|b)", "ls *"],
     ["ls @(a|!(b))", "ls @(a|*)"],
