@@ -41,7 +41,7 @@
       "packages/cli/src/chat/task-tree-tool.ts:1-3": [{ "text": "import {", "sha": "5182ce7a986d" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-60": [{ "text": "export type ChatTaskPlanRole =", "sha": "2ce01b7cda57" }],
       "packages/cli/src/chat/task-tree-tool.ts:91": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
-      "packages/cli/src/chat/tui/App.tsx:4284-4298": [{ "text": "correction: (command, prompt) => {", "sha": "3ac6799341e5" }],
+      "packages/cli/src/chat/tui/App.tsx:4287-4301": [{ "text": "correction: (command, prompt) => {", "sha": "3ac6799341e5" }],
       "packages/cli/src/chat/tui/components/SocietyTreePanel.tsx:1-5": [{ "text": "/**", "sha": "a52ab05e0061" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:340-342": [{ "text": "// Esc denies — the safe outcome, and a control key no sentence can produce.", "sha": "785bcf7bcd7d" }],

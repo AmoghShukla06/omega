@@ -275,6 +275,8 @@ export function isCtrlCEvent(event: string): boolean {
 export interface TerminalInputGuardOptions {
   /** A second Ctrl-C within this window of the first exits. */
   readonly exitWindowMs: number;
+  /** When an earlier screen took a first Ctrl-C, on the clock of `now`. It counts here as a first press seen then. */
+  readonly firstCtrlCAt?: number;
   /** Called on the exiting (second) Ctrl-C. The event is consumed; no handler sees it. */
   readonly onExit: () => void;
   /** Called on a first (arming) Ctrl-C. The event still reaches every active handler. */
@@ -290,6 +292,9 @@ export interface TerminalInputGuardOptions {
 }
 
 export interface TerminalInputGuard {
+  /** `event` as the key events it holds: keys that arrive in one read are one event, so each Ctrl-C is cut out of it, and
+   *  the text read with it goes to the draft, without an Enter, or nowhere. A paste stays whole. */
+  separate(event: string): readonly string[];
   /** The event to broadcast (possibly unchanged), or `undefined` to drop it. */
   filter(event: string): string | SplitEscape | undefined;
   /**
@@ -305,11 +310,19 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
   const replies = createTerminalReplyFilter({ now });
   let pasting = false;
   let lastEventAt = 0;
-  let lastCtrlCAt: number | undefined;
+  let lastCtrlCAt = options.firstCtrlCAt;
   let win32Buffer = "";
   let win32Seen = false;
 
   return {
+    separate(event) {
+      const pasted = pasting && now() - lastEventAt <= PASTE_STALE_MS;
+      if (pasted || event.startsWith(ESC) || !event.includes(CTRL_C_LEGACY)) return [event];
+      const takesText = options.takesText?.() === true;
+      return (event.match(/\u0003|[^\u0003]+/g) ?? [])
+        .map((part) => part === CTRL_C_LEGACY ? part : takesText ? part.replace(CONTROL_KEYS_AROUND_TEXT, "") : "")
+        .filter((part) => part.length > 0);
+    },
     filter(raw) {
       let rawEvent = raw;
       // Rule 5: what is pasted is the user's text, so Win32 records are never decoded inside a paste.
@@ -440,7 +453,12 @@ export function installTerminalInputGuard(
     }
     return listeners.length > 0;
   };
-  const deliver = (raw: string): boolean => {
+  const deliver = (read: string): boolean => {
+    let sent = false;
+    for (const key of guard.separate(read)) sent = deliverKey(key) || sent;
+    return sent;
+  };
+  const deliverKey = (raw: string): boolean => {
     const filtered = guard.filter(raw);
     if (filtered === undefined) {
       return false;
@@ -491,6 +509,8 @@ export function installTerminalInputGuard(
 
 // ── Kitty / xterm modifyOtherKeys helpers (below line 260 to keep earlier doc citation anchors) ──
 const KITTY_LOCK_MODIFIER_MASK = 64 | 128; // CapsLock | NumLock
+/** Enter, Tab and Backspace before or after a text: they would send it, or act on it. */
+const CONTROL_KEYS_AROUND_TEXT = /^[\u0000-\u001f\u007f]+|[\u0000-\u001f\u007f]+$/g;
 const KITTY_RELEASE_EVENT = /^\u001b\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
 const MODIFY_OTHER_KEYS_EVENT = /^\u001b\[27;(\d+);(\d+)~$/;
 const KITTY_KP_ENTER_EVENT = /^\u001b\[57414((?:;\d+(?::\d+)?(?:;[\d:]+)?)?)u$/;
@@ -572,6 +592,11 @@ export interface SplitEscape {
 }
 
 export interface TerminalInputGuardOptions {
+  /**
+   * Does typed text go to a draft right now? Asked for text read together with a Ctrl-C. Anywhere else a letter is a
+   * command or an answer, so there only the Ctrl-C is delivered. Omitted: no.
+   */
+  readonly takesText?: () => boolean;
   /**
    * Rule 6: would Alt+`ch` act right now? Asked only for a legacy ESC + printable ASCII event. False
    * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
