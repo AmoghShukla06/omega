@@ -664,8 +664,8 @@ Pass any `vendor:model` string—Omega speaks OpenAI Responses, Anthropic Messag
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
 | OpenRouter | `openrouter:qwen/qwen3-coder` | `OPENROUTER_API_KEY` |
-| xAI | `xai:grok-4.3` | `XAI_API_KEY` |
-| DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
+| xAI | `xai:grok-4` | `XAI_API_KEY` |
+| DeepSeek | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
 | Mistral | `mistral:mistral-large-latest` | `MISTRAL_API_KEY` |
 | Azure OpenAI | `azure:my-gpt-4o` | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` |
 
@@ -676,7 +676,7 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 
 The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6993-7003`, `packages/core/src/models.ts:7203-7293`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2992-3020`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11700-11733`); the default threshold is high (`packages/core/src/runtime.ts:2448`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11698-11731`); the default threshold is high (`packages/core/src/runtime.ts:2448`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
