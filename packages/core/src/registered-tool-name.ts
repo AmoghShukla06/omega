@@ -18,7 +18,7 @@
  */
 
 import { ownField } from "./own-fields.js";
-import type { ToolDefinition, ToolName } from "./types.js";
+import type { JsonObject, ToolDefinition, ToolName } from "./types.js";
 
 /** What {@link registeredNames} and {@link servedNames} hold for a definition known under more than one name. */
 const AMBIGUOUS = null;
@@ -83,4 +83,31 @@ export function noteToolSource(tool: object, source: string): void {
 /** Returns the internal registration source recorded for `tool`, or `undefined`. */
 export function notedToolSource(tool: object): string | undefined {
   return toolSources.get(tool);
+}
+
+/** Where a tool came from: the source recorded for it, else the MCP server its annotations name, else `"host"`. */
+export function toolRegistrationSource(tool: ToolDefinition): string {
+  const noted = notedToolSource(tool);
+  if (noted !== undefined) return noted;
+  const annotations = ownField(tool, "annotations");
+  const provenance = annotations != null && typeof annotations === "object" ? ownField(annotations, "provenance") : undefined;
+  if (provenance != null && typeof provenance === "object" && ownField(provenance, "kind") === "mcp") {
+    const server = ownField(provenance, "source");
+    return `mcp:${typeof server === "string" && server.length > 0 ? server : "mcp"}`;
+  }
+  return "host";
+}
+
+const mcpToolSchemas = new WeakSet<object>();
+
+/** `tool`'s input schema, to check its arguments by. An MCP server's is remembered as such for {@link isMcpToolSchema}. */
+export function checkedInputSchema(tool: ToolDefinition): JsonObject {
+  const schema = tool.inputSchema;
+  if (typeof schema === "object" && schema !== null && toolRegistrationSource(tool).startsWith("mcp:")) mcpToolSchemas.add(schema);
+  return schema;
+}
+
+/** Whether an MCP server wrote this input schema, so its patterns are left to the server. */
+export function isMcpToolSchema(schema: object): boolean {
+  return mcpToolSchemas.has(schema);
 }

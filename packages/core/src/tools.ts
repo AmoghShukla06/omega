@@ -641,7 +641,7 @@ export class ToolRegistry {
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
       const args = Object.assign(Object.create(null), input) as JsonObject;
       delete args.callId;
-      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, tool.inputSchema);
+      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, checkedInputSchema(tool));
       if (!validation.valid) {
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
@@ -989,7 +989,7 @@ export function annotationsToJson(annotations: ToolAnnotations): JsonObject {
 }
 
 // The name a refusal gives a tool whose own `name` only a Proxy's get trap answers. At the end so that no line above it moves (the docs cite this file by line number).
-import { notedToolSource, RegisteredToolMap } from "./registered-tool-name.js";
+import { checkedInputSchema, RegisteredToolMap, toolRegistrationSource } from "./registered-tool-name.js";
 
 import { maskedErrorText as maskedToolErrorText } from "./known-value-error-text.js";
 
@@ -1019,20 +1019,8 @@ function toolInputErrorText(tool: ToolDefinition, args: JsonObject, schemaError:
 
 const registryToolSources = new WeakMap<Map<ToolName, ToolDefinition>, Map<ToolName, string>>();
 
-function resolveToolRegistrationSource(tool: ToolDefinition): string {
-  const noted = notedToolSource(tool);
-  if (noted !== undefined) return noted;
-  const annotations = ownField(tool, "annotations");
-  const provenance = annotations != null && typeof annotations === "object" ? ownField(annotations, "provenance") : undefined;
-  if (provenance != null && typeof provenance === "object" && ownField(provenance, "kind") === "mcp") {
-    const server = ownField(provenance, "source");
-    return `mcp:${typeof server === "string" && server.length > 0 ? server : "mcp"}`;
-  }
-  return "host";
-}
-
 function assertNoCrossSourceWireCollision(tools: Map<ToolName, ToolDefinition>, tool: ToolDefinition): void {
-  const newSource = resolveToolRegistrationSource(tool);
+  const newSource = toolRegistrationSource(tool);
   const wire = toolWireBaseName(tool.name);
   let sources = registryToolSources.get(tools);
   if (sources === undefined) {

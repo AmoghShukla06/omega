@@ -13,7 +13,7 @@
       "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "4da05585a892" }, { "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "4da05585a892" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }],
-      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
+      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "1c95f2a5d38e" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
       "packages/core/src/types.ts:1593-1699": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
       "packages/core/src/types.ts:209-216": [{ "text": "export interface ToolResult {", "sha": "737af18e9740" }],

@@ -167,7 +167,7 @@ export function editedArgumentsProblem(tool: ToolDefinition | undefined, edited:
     return "The approver's edited arguments are not a JSON object.";
   }
   if (tool === undefined) return undefined;
-  const validation = validateAgainstSchema(edited, tool.inputSchema);
+  const validation = validateAgainstSchema(edited, checkedInputSchema(tool));
   if (validation.valid) return undefined;
   return `The approver's edited arguments do not match the tool's input schema: ${formatSchemaErrors(validation.errors)}.`;
 }
@@ -205,7 +205,7 @@ function getTrapOnlyDecisionProblem(decision: ToolApprovalDecision, tool: ToolDe
     ?? getTrapOnlyProblem(decision, "result", "The approval decision", outcome, named)
     ?? (ownField(decision, "approved") === true || holdsField(decision, "response") || holdsField(decision, "result") ? getTrapOnlyProblem(decision, "arguments", "The approval decision", outcome, named) : undefined);
 }
-import { refusalToolName } from "./registered-tool-name.js";
+import { checkedInputSchema, refusalToolName } from "./registered-tool-name.js";
 
 /**
  * The journal metadata for a call an approver edited: the arguments as the model read them (already
