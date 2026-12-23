@@ -10,7 +10,7 @@
  *
  * No process spawning or dynamic imports live here (keeps bundle load-site checks clean).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { releaseConfigPath } from "./release-source.js";
@@ -107,55 +107,108 @@ export function isPidAlive(pid: number): boolean {
   }
 }
 
-function isLockStale(lockDir: string, now: number): boolean {
-  const ownerFile = path.join(lockDir, AUTO_UPDATE_LOCK_OWNER);
+/** An update writes its owner file right after it makes the lock. A lock that has none for this long was left behind. */
+const OWNERLESS_LOCK_MS = 10_000;
+
+/** Who made this lock, and when. Undefined when it has no owner file, or one that was cut short. */
+function readOwner(lockDir: string): { readonly pid: number; readonly createdAt: number } | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(ownerFile, "utf8")) as { pid?: unknown; createdAt?: unknown };
-    if (typeof parsed.pid === "number" && !isPidAlive(parsed.pid)) {
-      return true;
-    }
-    if (typeof parsed.createdAt === "number" && now - parsed.createdAt >= STALE_LOCK_MS) {
-      return true;
-    }
-    return false;
+    const { pid, createdAt } = JSON.parse(readFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), "utf8")) as Record<string, unknown>;
+    return typeof pid === "number" && typeof createdAt === "number" ? { pid, createdAt } : undefined;
   } catch {
-    try {
-      const mtime = statSync(lockDir).mtimeMs;
-      return now - mtime >= STALE_LOCK_MS;
-    } catch {
-      return true;
-    }
+    return undefined;
   }
 }
 
-/** Make the lock directory with its owner file. A lock that cannot name its owner is removed again. */
-function writeLock(lockDir: string, now: number): void {
-  mkdirSync(lockDir, { mode: 0o700 });
+/** Does an update that no longer runs hold this lock? False as well when the lock is gone by now. */
+function isLockStale(lockDir: string, now: number): boolean {
+  const owner = readOwner(lockDir);
+  if (owner === undefined) return isOld(lockDir, now);
+  if (!isPidAlive(owner.pid)) return true;
+  const old = now - owner.createdAt >= STALE_LOCK_MS;
+  const running = processInfo(owner.pid);
+  if (running === undefined) return old;
+  // Another process may have got the number of an update that was killed. It started after the lock was made (the
+  // system tells that to about a second) or is no omega. An omega gets the benefit of the doubt for the first ten
+  // minutes, because a clock that was set forward makes a running update look the same. After that, only an update that
+  // still runs keeps its lock: `omega update` by hand has no time limit.
+  const startedLater = running.startedAt > owner.createdAt + 5_000;
+  const isOmega = /^omega( |$)/u.test(running.command);
+  return old ? startedLater || !isOmega : startedLater && !isOmega;
+}
+
+/** Was this file or folder last changed more than {@link OWNERLESS_LOCK_MS} ago? False when it is gone. */
+function isOld(file: string, now: number): boolean {
+  const changed = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  return changed !== undefined && Math.abs(now - changed) >= OWNERLESS_LOCK_MS; // a clock that was set back counts too
+}
+
+const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "failed";
+
+/** Make a file or folder that must not exist yet; false when it does. */
+function makeNew(make: () => void): boolean {
   try {
-    writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
+    make();
+    return true;
   } catch (error) {
-    rmSync(lockDir, { recursive: true, force: true });
+    if (codeOf(error) === "EEXIST") return false;
     throw error;
+  }
+}
+
+/** Name this process as the owner. Only one process can: the file must not exist. A lock without an owner is removed. */
+function writeOwner(lockDir: string, now: number): boolean {
+  const text = `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`;
+  try {
+    return makeNew(() => writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), text, { mode: 0o600, flag: "wx" }));
+  } catch (error) {
+    removeLock(lockDir);
+    throw error;
+  }
+}
+
+/** Is this still the lock this process took at `now`? Another update may have taken it over. */
+function isOwn(lockDir: string, now: number): boolean {
+  const owner = readOwner(lockDir);
+  return owner?.pid === process.pid && owner.createdAt === now;
+}
+
+/** Remove the owner file, then the folder unless another process has named itself in between. */
+function removeLock(lockDir: string): void {
+  try {
+    rmSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), { force: true });
+    rmdirSync(lockDir);
+  } catch {
+    /* best effort: a lock without an owner does not block for long */
+  }
+}
+
+/**
+ * Take the lock, or take over one that was left behind; false when another update holds it. Only one process at a time
+ * takes a lock over, and it looks again first: another one may have taken it over since, and must keep it.
+ */
+function takeLock(lockDir: string, now: number): boolean {
+  mkdirSync(path.dirname(lockDir), { recursive: true });
+  if (makeNew(() => mkdirSync(lockDir, { mode: 0o700 }))) return writeOwner(lockDir, now);
+  if (!isLockStale(lockDir, now)) return false;
+  const takeover = `${lockDir}.takeover`;
+  if (isOld(takeover, now)) rmSync(takeover, { force: true }); // its process was killed
+  if (!makeNew(() => writeFileSync(takeover, "", { mode: 0o600, flag: "wx" }))) return false;
+  try {
+    if (!isLockStale(lockDir, now)) return false;
+    rmSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), { force: true });
+    return writeOwner(lockDir, now);
+  } finally {
+    rmSync(takeover, { force: true });
   }
 }
 
 /** Undefined when this process now holds the lock, "held" when another does, else the error code of the failed write. */
 function lockProblem(lockDir: string, now: number): string | undefined {
-  const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "failed";
   try {
-    mkdirSync(path.dirname(lockDir), { recursive: true });
-    writeLock(lockDir, now);
-    return undefined;
+    return takeLock(lockDir, now) ? undefined : "held";
   } catch (error) {
-    if (codeOf(error) !== "EEXIST") return codeOf(error);
-    if (!existsSync(lockDir) || !isLockStale(lockDir, now)) return "held";
-    try {
-      rmSync(lockDir, { recursive: true, force: true });
-      writeLock(lockDir, now);
-      return undefined;
-    } catch (retryError) {
-      return codeOf(retryError) === "EEXIST" ? "held" : codeOf(retryError);
-    }
+    return codeOf(error);
   }
 }
 
@@ -175,10 +228,9 @@ export async function withAutoUpdateLock<T>(
   try {
     return { acquired: true, value: await action() };
   } finally {
-    try {
-      rmSync(lockDir, { recursive: true, force: true });
-    } catch {
-      /* best effort */
-    }
+    if (isOwn(lockDir, now)) removeLock(lockDir);
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { processInfo } from "./process-info.js";
