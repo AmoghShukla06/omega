@@ -166,7 +166,7 @@ export async function runClaudeCodeCodeWorker(
 ): Promise<number> {
   const parsed = parseClaudeCodeRouteArgs(args);
   const permissions = claudeCodeRoutePermissions(parsed);
-  const model = parsed.values.get("--model");
+  const model = permittedClaudeCodeModel(parsed.values.get("--model"), io.env ?? process.env);
   const maxTurns = positiveInteger(parsed.values.get("--max-turns"), "--max-turns");
   const env = io.env ?? process.env;
   const commandCwd = io.cwd ?? process.cwd();
@@ -233,3 +233,12 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
   lines.push(`(${facts.join(" · ")})`);
   return `${lines.join("\n")}\n`;
 }
+/** The model to start Claude Code on: under a managed model policy its own default is named too, so that it can be checked. */
+function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const model = asked ?? (modelPolicyInForce(env) ? chatProviderDefaultModel(CLAUDE_CODE_PROVIDER) : undefined);
+  if (model !== undefined) requirePermittedModel(env, model, CLAUDE_CODE_PROVIDER);
+  return model;
+}
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { chatProviderDefaultModel } from "./chat/provider-catalog-data.js";
+import { modelPolicyInForce, requirePermittedModel } from "./model-policy.js";

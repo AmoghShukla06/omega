@@ -45,7 +45,9 @@ import type {
   OmegaDurableTaskJournalStatus
 } from "@omega/core";
 import { isTransientChatError } from "./retry-policy.js";
+import { contextWindowForModel } from "./tui/context-ledger.js";
 import type { TuiModelOption } from "./tui/types.js";
+import { ownField } from "../own-fields.js";
 
 /** Epoch id the core runtime journal defaults to for tool steps. */
 export const DURABLE_TURN_EPOCH_ID = "runtime" as const;
@@ -71,10 +73,27 @@ const BROWNOUT_PATTERNS: readonly RegExp[] = [
   /web server is returning/i
 ];
 
+const MODEL_FAMILY_PATTERN = /\b(?:model|engine|deployment)\b.{0,80}\b(?:not found|not supported|unsupported|unknown|retired|deprecated)\b|\b(?:not found|not supported|unsupported|unknown|retired|deprecated)\b.{0,80}\b(?:model|engine|deployment)\b/i;
+const TOOL_SCHEMA_PATTERN = /\b(?:tool|function)s?\b.{0,100}\bschema\b|\bschema\b.{0,100}\b(?:tool|function)s?\b/i;
+const REQUEST_FIELD_PATTERN = /\b(?:request|body|payload)\s+(?:field|parameter)\b.{0,100}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b|\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b.{0,100}\b(?:request|body|payload)\s+(?:field|parameter)\b|\b(?:invalid|unknown|unrecognized|unexpected|unsupported)\s+(?:request\s+)?(?:field|parameter)\b.{0,80}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b/i;
+
 function errorText(error: unknown): string {
-  const status = error instanceof Error ? (error as { status?: unknown }).status : undefined;
-  const statusText = typeof status === "number" || typeof status === "string" ? String(status) : "";
+  const statusText = (["status", "statusCode", "httpStatus"] as const)
+    .map((key) => error instanceof Error ? ownField(error, key) : undefined)
+    .map((value) => typeof value === "number" || typeof value === "string" ? String(value) : "")
+    .join(" ");
   return `${error instanceof Error ? error.message : String(error)} ${statusText}`;
+}
+
+/**
+ * True when a provider rejected the selected model family rather than the user's request: a model
+ * is unavailable/unsupported, or a 400 names the provider's tool schema/request field. These are
+ * deterministic for this route, so retrying the same provider cannot repair them.
+ */
+export function isModelFamilyFailure(error: unknown): boolean {
+  const text = errorText(error);
+  return MODEL_FAMILY_PATTERN.test(text)
+    || (/\b400\b/.test(text) && (TOOL_SCHEMA_PATTERN.test(text) || REQUEST_FIELD_PATTERN.test(text)));
 }
 
 /** True when the failure looks like THIS vendor is down/throttling — i.e. failover to another may help. */
@@ -82,9 +101,14 @@ export function isVendorBrownout(error: unknown): boolean {
   return BROWNOUT_PATTERNS.some((re) => re.test(errorText(error)));
 }
 
-/** Plain-words brownout cause for the failover receipt (presentational — never forks the decision). */
+/** Plain-words cause for the failover receipt (presentational — never forks the decision). */
 export function brownoutReason(error: unknown): string {
   const text = errorText(error);
+  if (isModelFamilyFailure(error)) {
+    if (TOOL_SCHEMA_PATTERN.test(text)) return "tool schema rejected";
+    if (REQUEST_FIELD_PATTERN.test(text)) return "request field rejected";
+    return "model unavailable";
+  }
   if (/\b429\b|rate.?limit|too many requests/i.test(text)) {
     return "rate limiting us";
   }
@@ -110,6 +134,8 @@ export interface PickFailoverProviderInput {
   readonly currentVendor: string;
   /** Vendors already tried this turn — excluded so a multi-brownout turn cannot ping-pong. */
   readonly tried: ReadonlySet<string>;
+  /** Current context tokens; candidates whose window cannot hold this are skipped. */
+  readonly currentContextTokens?: number;
 }
 
 /**
@@ -119,6 +145,9 @@ export interface PickFailoverProviderInput {
  * (`pickFailoverProvider`). Unset/empty keeps the registry-only behavior.
  */
 export const OMEGA_BENCH_FAILOVER_ENV = "OMEGA_BENCH_FAILOVER" as const;
+
+/** Explicitly permits a headless run to cross from subscription billing to a metered API-key route. */
+export const ALLOW_METERED_FAILOVER_FLAG = "--allow-metered-failover" as const;
 
 /** One ordered failover target: a vendor id plus the exact model to bind there. */
 export interface ProviderFailoverChainEntry {
@@ -167,6 +196,19 @@ export function failoverChainEntryKey(entry: ProviderFailoverChainEntry): string
   return `${entry.vendor.trim().toLowerCase()}${entry.model.trim()}`;
 }
 
+/** Resolve the context window for an automatic failover target. */
+export function failoverContextWindow(option: Pick<TuiModelOption, "defaultModel" | "vendor">): number {
+  return contextWindowForModel(option.defaultModel, undefined, option.vendor);
+}
+
+/** A target is only usable when its model window can carry the already-built prompt. */
+function canHoldCurrentContext(model: string, vendor: string, currentContextTokens: number | undefined): boolean {
+  return currentContextTokens === undefined
+    || !Number.isFinite(currentContextTokens)
+    || currentContextTokens <= 0
+    || failoverContextWindow({ defaultModel: model, vendor }) >= currentContextTokens;
+}
+
 export interface PickFailoverChainCandidateInput {
   /** The parsed `OMEGA_BENCH_FAILOVER` chain, consulted in declared order. */
   readonly chain: readonly ProviderFailoverChainEntry[];
@@ -175,6 +217,8 @@ export interface PickFailoverChainCandidateInput {
   readonly currentVendor: string;
   /** The live model — an entry naming the exact active route is not a failover. */
   readonly currentModel: string;
+  /** Current context tokens; candidates whose window cannot hold this are skipped. */
+  readonly currentContextTokens?: number;
   /**
    * Vendor keys AND `failoverChainEntryKey` keys already tried this turn. A vendor key blocks the
    * entry only when it is NOT the current vendor: the current vendor is seeded into this set at
@@ -183,6 +227,11 @@ export interface PickFailoverChainCandidateInput {
   readonly tried: ReadonlySet<string>;
   /** Session-level vendor keys whose credential was deterministically rejected — always excluded. */
   readonly quarantined?: ReadonlySet<string>;
+  /** Privacy and managed-policy gates for automatic chain targets. */
+  readonly env?: NodeJS.ProcessEnv;
+  readonly currentOption?: TuiModelOption;
+  readonly allowRemoteFailover?: boolean;
+  readonly isProviderAllowed?: (vendor: string) => boolean;
 }
 
 /**
@@ -205,27 +254,112 @@ export function pickFailoverChainCandidate(
     if (vendor !== currentVendor && input.tried.has(vendor)) return false;
     const option = input.options.find((candidate) => candidate.vendor.trim().toLowerCase() === vendor);
     return option !== undefined
-      && option.configured
-      && (option.via === "env" || option.authMode === "apiKey");
+      && failoverCandidateAllowed(input, option, true)
+      && canHoldCurrentContext(entry.model, vendor, input.currentContextTokens);
   });
 }
 
-/**
- * The next configured, non-interactive API-key provider to fail over to: a vendor other than the
- * current model's and not already tried this turn. Stored OAuth profiles are not proof that a token
- * is still accepted, so automatic failover never sends a live turn to one without validation.
- * Returns undefined when no eligible alternate exists; the caller then uses same-provider retry.
- */
-export function pickFailoverProvider(input: PickFailoverProviderInput): TuiModelOption | undefined {
+/** Environment controls for the chat route's privacy boundary. */
+export const OMEGA_LOCAL_ONLY_ENV = "OMEGA_LOCAL_ONLY" as const;
+export const OMEGA_ALLOW_REMOTE_FAILOVER_ENV = "OMEGA_ALLOW_REMOTE_FAILOVER" as const;
+
+function envFlag(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name]?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes" || value === "on";
+}
+
+/** `via: local` means no remote credential is involved, except for the local Claude CLI adapter. */
+export function isLocalChatProvider(option: TuiModelOption | undefined): boolean {
+  return option?.via === "local" && option.credential !== "local-cli";
+}
+
+/** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
+export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
+}
+
+export function remoteFailoverAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return envFlag(env, OMEGA_ALLOW_REMOTE_FAILOVER_ENV);
+}
+
+export interface FailoverPolicyInput {
+  readonly options: readonly TuiModelOption[];
+  readonly currentVendor: string;
+  readonly env?: NodeJS.ProcessEnv;
+  /** Managed policy callback; a false result excludes the target from automatic failover. */
+  readonly isProviderAllowed?: (vendor: string) => boolean;
+}
+
+/** Explain why this route may not send a turn to a remote provider. */
+export function remoteChatRouteBlockReason(input: {
+  readonly option?: TuiModelOption;
+  readonly env?: NodeJS.ProcessEnv;
+}): string | undefined {
+  // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
+  if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
+  if (isLocalChatProvider(input.option)) return undefined;
+  return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+}
+
+function failoverCandidateAllowed(
+  input: FailoverPolicyInput & { readonly currentOption?: TuiModelOption; readonly allowRemoteFailover?: boolean },
+  option: TuiModelOption,
+  allowSameVendor = false,
+): boolean {
+  const vendor = option.vendor.trim().toLowerCase();
   const currentVendor = input.currentVendor.trim().toLowerCase();
+  if (
+    !option.configured
+    || (option.via !== "env" && option.authMode !== "apiKey")
+    || (vendor === currentVendor && !allowSameVendor)
+    || input.isProviderAllowed?.(vendor) === false
+  ) return false;
+  const env = input.env ?? {};
+  if (localOnlyChatEnabled(env)) return isLocalChatProvider(option);
+  return !isLocalChatProvider(input.currentOption)
+    || input.allowRemoteFailover === true
+    || remoteFailoverAllowed(env)
+    || isLocalChatProvider(option);
+}
+
+/** The next configured alternate that cannot violate local-only or managed-provider policy. */
+export function pickFailoverProvider(
+  input: PickFailoverProviderInput & FailoverPolicyInput & {
+    readonly currentOption?: TuiModelOption;
+    readonly allowRemoteFailover?: boolean;
+  },
+): TuiModelOption | undefined {
   const tried = new Set([...input.tried].map((vendor) => vendor.trim().toLowerCase()));
   return input.options.find(
-    (option) =>
-      option.configured
-      && (option.via === "env" || option.authMode === "apiKey")
-      && option.vendor.trim().toLowerCase() !== currentVendor
+    (option) => failoverCandidateAllowed(input, option)
       && !tried.has(option.vendor.trim().toLowerCase())
+      && canHoldCurrentContext(option.defaultModel, option.vendor, input.currentContextTokens)
   );
+}
+
+/**
+ * Whether an automatic target crosses the user's billing boundary. Subscription routes are not
+ * priced per token, while env/API-key targets are the metered routes that may spend money.
+ */
+export function crossesPlanToMeteredFailover(input: {
+  readonly sourceBilling: "plan" | undefined;
+  readonly target: TuiModelOption;
+}): boolean {
+  return input.sourceBilling === "plan"
+    && (input.target.via === "env" || input.target.authMode === "apiKey");
+}
+
+export type MeteredFailoverPermission = "allow" | "ask" | "deny";
+
+/** Decide whether an automatic plan-to-metered switch may proceed, without touching the UI. */
+export function meteredFailoverPermission(input: {
+  readonly crossesBillingBoundary: boolean;
+  readonly explicitOptIn: boolean;
+  readonly headless: boolean;
+  readonly canAsk: boolean;
+}): MeteredFailoverPermission {
+  if (!input.crossesBillingBoundary || input.explicitOptIn) return "allow";
+  return input.headless || !input.canAsk ? "deny" : "ask";
 }
 
 /** The recovery action for a failed attempt, decided PURELY from the turn's trace + checkpoint state. */
@@ -272,7 +406,8 @@ export interface TurnRecoveryInput {
  *   rerequest — clean W1-02 window, anything else transient → plain same-provider re-run (W1-02).
  */
 export function decideTurnRecovery(input: TurnRecoveryInput): TurnRecovery {
-  const transient = (input.isTransient ?? isTransientChatError)(input.error);
+  const transient = isModelFamilyFailure(input.error)
+    || (input.isTransient ?? isTransientChatError)(input.error);
   if (input.aborted || input.budgetExhausted || !transient) {
     return { kind: "fail" };
   }
@@ -285,7 +420,7 @@ export function decideTurnRecovery(input: TurnRecoveryInput): TurnRecovery {
   if (input.toolsStarted > 0) {
     return { kind: "fail" };
   }
-  if (input.failoverProvider !== undefined && isVendorBrownout(input.error)) {
+  if (input.failoverProvider !== undefined && (isVendorBrownout(input.error) || isModelFamilyFailure(input.error))) {
     return { kind: "failover", provider: input.failoverProvider, reason: brownoutReason(input.error) };
   }
   return { kind: "rerequest" };
@@ -317,8 +452,19 @@ export function formatFailoverReceipt(input: {
   readonly from: string;
   readonly to: string;
   readonly reason: string;
+  /** Target window, shown when it is smaller than the active model's window. */
+  readonly targetContextWindow?: number;
+  readonly currentContextWindow?: number; readonly switchBack?: string;
 }): string {
-  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}, re-running this turn`;
+  const targetWindow = input.targetContextWindow;
+  const currentWindow = input.currentContextWindow;
+  const windowNote = targetWindow !== undefined
+    && Number.isFinite(targetWindow)
+    && targetWindow > 0
+    && (currentWindow === undefined || targetWindow < currentWindow)
+    ? ` (${Math.round(targetWindow / 1000)}k context window)`
+    : "";
+  return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}${windowNote}, re-running this turn${input.switchBack === undefined ? "" : ` · ${paidRouteStays(input.to, input.switchBack)}`}`;
 }
 
 /**
@@ -445,3 +591,21 @@ import {
   isStreamStallError,
   isUsageLimitError,
 } from "./auth-error-hint.js";
+
+/** What to type to put the chat back on `vendor`'s `model`: `/model` reads a vendor id, then a model id. */
+export function modelSwitchCommand(vendor: string, model: string): string {
+  return `/model ${vendor} ${model}`;
+}
+
+/** The body of the card that asks before a chat leaves a subscription at its limit for a route billed per token. */
+export function paidRouteCardDetail(target: string, switchBack: string): string {
+  return (
+    "The subscription route reached its usage limit. "
+    + `If you switch, this message and every later one in this chat go to ${target}, an API-key route its provider may charge for. `
+    + `The chat stays there until you type ${switchBack} to go back to the subscription.`
+  );
+}
+
+function paidRouteStays(target: string, switchBack: string): string {
+  return `every later message also goes to ${target}, which may charge for it; type ${switchBack} to go back to the subscription`;
+}

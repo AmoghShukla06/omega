@@ -14,6 +14,7 @@ import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-s
 import type { ScheduledTask, ScheduledWorkflowTarget, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
+import type { ChatInputCostPreview } from "../input-cost-preview.js";
 import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyTree } from "../../society/contract.js";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
@@ -175,8 +176,18 @@ export interface TuiStatus {
   readonly outputTokens: number;
   readonly costUsd: number;
   readonly costPriced: boolean;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheHitRate?: number;
+  readonly cacheMissNotice?: string;
   readonly contextUsed?: number;
   readonly contextMax?: number;
+  /** The prompt-cache lifetime declared by the current route, when it writes cache entries. */
+  readonly cacheWriteTtl?: "5m" | "1h";
+  /** Whether the current route writes prompt-cache entries (false clears stale route metadata). */
+  readonly cacheWriteTracking?: boolean;
+  /** Time of the most recent request for the current session and route. */
+  readonly lastRequestAtMs?: number;
   /**
    * W1-01 — what fills `contextUsed`, in tokens (system/instructions · pinned files · history ·
    * tool schemas). `estimated` is true until provider-reported usage confirms the chars/4
@@ -580,6 +591,8 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** Re-authenticate an MCP server from the needs-re-auth HUD note, then re-bridge it in this session. */
+  reauthMcp?(target: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** List and persist one server's per-tool selection, then re-bridge live. */
   mcpToolSelection?(target: string): Promise<{
     readonly ok: boolean;
@@ -648,6 +661,8 @@ export interface ChatTuiController {
   setManagedAttachments?(attachments: readonly TuiManagedAttachmentInput[]): readonly TuiManagedAttachmentInput[];
   /** List a directory's governed entries for `@`-path mention completion in the composer (I4). */
   listPathEntries?: ChatCompletionListPathEntries;
+  /** Estimate newly attached @file or /load content without sending it. */
+  previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /** Toggle society mode (Phase F): when on, a turn runs through the multi-agent society + live tree. */
   setSocietyMode?(on: boolean): void;
   /** L4 dual-process AUTO routing: when on, the engagement gate decides per turn whether to engage the society. */
@@ -709,8 +724,16 @@ export interface ChatTuiController {
    * directory; the string is the reason.
    */
   setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
-  /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
-  cyclePermissionMode?(): ChatPermissionMode;
+  /**
+   * Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode.
+   * Undefined while the session starts: the controller then says itself what happened to the choice.
+   */
+  cyclePermissionMode?(): ChatPermissionMode | undefined;
+  /**
+   * True while the session starts. The mode in force is not known yet, and the controller itself says
+   * what happens to a mode chosen now.
+   */
+  permissionModePending?(): boolean;
   /** Current browser-autonomy posture. */
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
@@ -769,6 +792,20 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /**
+   * Text the user sent that did not run, because the session failed to start: put it back into the
+   * message box, before what is there now. Called once per text, in the order they were sent.
+   */
+  onTextReturned?(text: string): void;
+  /** An image attachment failed before the model turn began; the composer can restore the raw refs. */
+  onAttachmentFailure?(failure: {
+    readonly text: string;
+    readonly failures: readonly { readonly ref: string; readonly message: string }[];
+    /** The operator typed this turn; a scheduled task's or `/goal` loop's prompt is never put in the composer. */
+    readonly operator?: boolean;
+  }): void;
+  /** The controller has finished binding the durable session identity. */
+  onSessionId?(sessionId: string): void;
   onExit(): void;
 }
 

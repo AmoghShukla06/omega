@@ -235,6 +235,8 @@ export interface ChatBackgroundTask {
   recoveryPatch?: ChatBackgroundRecoveryPatch;
   /** The lane's own conversation (prompt, turns, tool calls and results), persisted for /continue-task. */
   transcript?: import("./lane-transcript.js").ChatBackgroundLaneTranscript;
+  /** The question a /deep-research lane still owes a brief for; removed once the brief is on disk. */
+  briefQuestion?: string;
   /** Set on a saved-workflow lane: which workflow run it drives, and its step progress. */
   workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
   /** Set on a lane an orchestration script started: its run and step (see background-script-lane.ts). */
@@ -603,6 +605,7 @@ export function backgroundTaskFromRecord(
   const transcript = backgroundObjectField(record, "transcript");
   const workflowRun = backgroundObjectField(record, "workflowRun");
   const scriptLane = backgroundObjectField(record, "scriptLane");
+  const briefQuestion = ownField(record, "briefQuestion");
   const task: ChatBackgroundTask = {
     id: record.id,
     target: record.target,
@@ -631,6 +634,8 @@ export function backgroundTaskFromRecord(
         ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
         : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    // A committed artifact already carries the brief's receipt.
+    ...(briefQuestion !== undefined && artifact === undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
   };
@@ -652,6 +657,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
   const transcript = backgroundObjectField(task, "transcript");
   const workflowRun = backgroundObjectField(task, "workflowRun");
   const scriptLane = backgroundObjectField(task, "scriptLane");
+  const briefQuestion = ownField(task, "briefQuestion");
   return {
     id: task.id,
     target: task.target,
@@ -673,6 +679,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
       ? { worktreeUnavailableReason: task.worktreeUnavailableReason }
       : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(briefQuestion !== undefined ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
   };

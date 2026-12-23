@@ -685,7 +685,7 @@ export interface OmegaSpendReservation {
   readonly estimate: OmegaSpendEstimate;
   readonly maxOutputTokens: number;
   readonly reservedSpend: OmegaSpend;
-  /** Effective route price captured at reservation time (zero only for a declared free provider). */
+  /** Price the reservation was made at (zero only for a declared free provider), without a cache-write rate for a request that asks for no cache write; a reply that reports one settles at the route's full price. */
   readonly modelPrice: OmegaModelPrice; readonly unpriced?: boolean;
 }
 
@@ -814,7 +814,7 @@ export class OmegaSpendBudgetLedger {
       } };
     }
 
-    const resolvedPrice = withCacheWriteRate(this.priceFor(provider), provider.cacheWriteTtl);
+    const resolvedPrice = priceForRequest(this.priceFor(provider), provider, request);
     if (resolvedPrice === undefined && this.policy.maxRunUsd !== undefined) {
       const decision = this.missingPriceDecision(provider.id);
       return { refused: isMemorySelectorRequest(request)
@@ -933,7 +933,7 @@ export class OmegaSpendBudgetLedger {
       if (active === undefined) {
         throw new Error(`Spend reservation ${reservation.id} is not active.`);
       }
-      const price = reservation.modelPrice;
+      const price = settlementPrice(active.modelPrice, usage);
       const normalized = outcome === "completed"
         ? normalizeUsageForSettlement(usage, reservation.estimate, price)
         : outcome === "not_dispatched"
@@ -1658,7 +1658,7 @@ export function memorySelectorBudgetCode(error: unknown): MemorySelectorBudgetCo
 import { maskModelRequestForProvider, carryProviderRequestMask } from "./provider-secret-mask.js";
 import { generateViaStream } from "./streaming.js";
 import { keepInternalCallsOnGenerate } from "./provider-generate-layer.js";
-import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+import { linkWrappedProviderForDetection } from "./provider-detection-link.js"; import { hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 
 /** The price a hard budget uses for a provider that writes cache entries: with no own `cacheWritePerMillionUsd`, cache writes cost 1.25 times the input rate (the Anthropic and Bedrock Claude five-minute premium). */
 function withCacheWriteRate(price: OmegaModelPrice | undefined, cacheWriteTtl: "5m" | "1h" | undefined): OmegaModelPrice | undefined {
@@ -1727,4 +1727,27 @@ export function createScopedSpendBudgetedModelProvider(
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
   carryAppliedDefaultsReader(provider, wrapped);
   return linkWrappedProviderForDetection(keepInternalCallsOnGenerate(provider, carryPhysicalRouteUncertainty(provider, wrapped)), provider);
+}
+
+/** The full price behind each reduced one `priceForRequest` returns. */
+const fullPrices = new WeakMap<OmegaModelPrice, OmegaModelPrice>();
+
+/** The price a hard budget reserves this request at: without its cache-write rates when the provider says the request asks for no cache write (`hardBudgetCacheWriteChecks`). */
+function priceForRequest(price: OmegaModelPrice | undefined, provider: ModelProvider, request: ModelRequest): OmegaModelPrice | undefined {
+  const writesCache = provider.hardBudget === undefined ? undefined : hardBudgetCacheWriteChecks.get(provider.hardBudget);
+  const full = withCacheWriteRate(price, provider.cacheWriteTtl);
+  if (full === undefined || writesCache === undefined || writesCache(request)) return full;
+  const reduced = Object.fromEntries(Object.entries(full).filter(([rate]) => rate !== "cacheWritePerMillionUsd" && rate !== "cacheWrite1hPerMillionUsd")) as unknown as OmegaModelPrice;
+  fullPrices.set(reduced, full);
+  return reduced;
+}
+
+/**
+ * The price a completed call settles at, from the price it was reserved at. A reply that reports cache writes proves
+ * the provider made them, whatever Omega's own request asked for, so it is charged at the route's full price. Any other
+ * reply keeps the reserved price: it has no written tokens to charge, and tokens it leaves out stay at the reserved rate.
+ */
+function settlementPrice(reserved: OmegaModelPrice, usage: ModelUsage | undefined): OmegaModelPrice {
+  const written = tokenCount(usage?.cacheWriteInputTokens) ?? 0;
+  return written > 0 ? fullPrices.get(reserved) ?? reserved : reserved;
 }

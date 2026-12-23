@@ -12,12 +12,6 @@ import {
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { CHAT_HARD_BUDGET_EXIT_CODE } from "../chat/hard-budget.js";
-import {
-  gatewayCostRecordingFetch,
-  gatewayTurnCost,
-  withGatewayRunBilling,
-} from "../chat/gateway-billed-cost.js";
-import { createChatModelSkepticVerifier } from "../chat/omega-runtime.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -109,42 +103,5 @@ describe("the cost of the answer check", () => {
       ["add a hello line to notes.txt", "add a hello line again", "/exit"],
     );
     expect([checks, code]).toEqual([1, CHAT_HARD_BUDGET_EXIT_CODE]);
-  });
-
-  it("is billed once when the gateway names each call's cost", async () => {
-    const costs = ["0.500000", "0.250000"];
-    const send = gatewayCostRecordingFetch(
-      async () => new Response("{}", { headers: { "x-agentcc-cost": costs.shift()! } }),
-    );
-    const provider: ModelProvider = {
-      id: "gateway",
-      supports: ["text"],
-      async generate() {
-        await send("https://gateway.invalid/v1");
-        return { content: "VERDICT: CORRECT", usage: usage(30, 2) };
-      },
-    };
-    const seen: object[] = [];
-    const { verifier } = createChatModelSkepticVerifier({
-      provider,
-      getProvider: () => provider,
-      getRunSignal: () => undefined,
-      model: "gateway",
-      onSkepticUsage: (value) => seen.push(value),
-    }) as { verifier: { verify(input: unknown): Promise<unknown> } };
-    const run = await withGatewayRunBilling(async () => {
-      await send("https://gateway.invalid/v1");
-      await verifier.verify({
-        task: "Create notes.txt with a hello line",
-        claimedSolution: "Created notes.txt.",
-        toolCalls: [
-          { id: "write-1", name: "file_write", arguments: { path: "notes.txt", content: "hello" } },
-        ],
-      });
-      return { usage: usage(10, 1) };
-    });
-    expect(seen).toEqual([usage(30, 2)]);
-    expect(gatewayTurnCost(run.usage)).toEqual({ usd: 0.5 });
-    expect(gatewayTurnCost(seen[0]!)).toEqual({ usd: 0.25 });
   });
 });

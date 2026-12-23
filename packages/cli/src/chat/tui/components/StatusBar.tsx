@@ -3,6 +3,7 @@ import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
@@ -41,6 +42,34 @@ export function fmtCost(usd: number): string {
   if (usd <= 0) return "$0.00";
   if (usd < 0.01) return "<$0.01";
   return `$${usd.toFixed(2)}`;
+}
+
+
+/**
+ * Warn only when the current route's prompt-cache lifetime has elapsed. The warning is deliberately
+ * derived from the last request and the context estimate, so it disappears while a new request is
+ * running and never claims a cold-cache cost when the route does not declare a TTL.
+ */
+export function cacheExpiryWarning(
+  status: Pick<TuiStatus, "busy" | "cacheWriteTtl" | "cacheWriteTracking" | "lastRequestAtMs" | "contextUsed">,
+  nowMs = Date.now(),
+): string | undefined {
+  if (
+    status.busy ||
+    status.cacheWriteTracking === false ||
+    status.cacheWriteTtl === undefined ||
+    status.lastRequestAtMs === undefined ||
+    status.lastRequestAtMs < 0 ||
+    !Number.isFinite(status.lastRequestAtMs) ||
+    status.contextUsed === undefined ||
+    !Number.isFinite(status.contextUsed) ||
+    status.contextUsed <= 0
+  ) {
+    return undefined;
+  }
+  const expiresAt = status.lastRequestAtMs + CACHE_TTL_MS[status.cacheWriteTtl];
+  if (nowMs < expiresAt) return undefined;
+  return `⚠ next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
 }
 
 /**
@@ -139,6 +168,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
+  const cacheClockMs = useCacheExpiryClock(status);
+  const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
 
   if (status.statusline === false) {
     if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
@@ -179,6 +210,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
     status.contextMax > 0 &&
     status.contextUsed !== undefined;
   const pct = hasContext ? Math.round((status.contextUsed! / status.contextMax!) * 100) : 0;
+  // The ledger starts with a chars/4 estimate and flips this flag after provider usage anchors it.
+  // Keep the marker explicit: a bare percentage invites users to treat an estimate as exact.
+  const contextPctLabel = hasContext ? `${status.contextSegments?.estimated === true ? "~" : ""}${pct}%` : "";
 
   // ONE clipped line: a fixed-width Box + a single `truncate-end` Text wrapping every (Text-only) segment. This
   // GUARANTEES the HUD never wraps mid-word onto a second row. The line is essential-only, so truncation is
@@ -233,6 +267,12 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
+      {cacheWarning !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.warn} bold {...bgProps}>{cacheWarning}</Text>
+        </>
+      ) : null}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
       {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
@@ -307,11 +347,20 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
+      {(status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0 ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>
+            {`cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`}
+          </Text>
+        </>
+      ) : null}
+
       {hasContext ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${pct}%`}</Text>
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{contextPctLabel}</Text>
           {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
               what a narrow terminal truncates first. */}
           <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>

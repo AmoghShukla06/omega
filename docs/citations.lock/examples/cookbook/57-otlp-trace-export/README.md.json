@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/57-otlp-trace-export/README.md": {
-      "packages/cli/src/cli-main.ts:1553": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
+      "packages/cli/src/cli-main.ts:1560": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/eval-judge-checks.ts:10-69": [{ "text": "/**", "sha": "9985b09fe4e9" }],
@@ -30,10 +30,10 @@
       "packages/core/src/otel-genai-spans.ts:153-164": [{ "text": "const failed = [...runEvents].reverse().find((event) => event.kind === \"run.failed\");", "sha": "0c6b68857805" }],
       "packages/core/src/otel-genai-spans.ts:441-478": [{ "text": "attributes: compactAttributes({", "sha": "a1c3db35c419" }],
       "packages/core/src/otel-genai-spans.ts:45-62": [{ "text": "export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options: OTelGenAISpanOptions = {}): Array<OTelGenAISpan & { readonly traceState?: string }> {", "sha": "03f4007a3a20" }],
-      "packages/core/src/runtime.ts:2379-2381": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
-      "packages/core/src/runtime.ts:5708-5772": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "575d49ba0d00" }],
+      "packages/core/src/runtime.ts:2382-2384": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:5711-5775": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "575d49ba0d00" }],
       "packages/core/src/runtime.ts:841-847": [{ "text": "}", "sha": "57453359e14a" }],
-      "packages/core/src/runtime.ts:9969-9983": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
+      "packages/core/src/runtime.ts:9981-9995": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
       "packages/core/src/simulation.ts:287-293": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "270f3ad27658" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
       "packages/core/src/tracing.ts:112-124": [{ "text": "export class CompositeTraceSink implements TraceSink {", "sha": "38131f86d3af" }],

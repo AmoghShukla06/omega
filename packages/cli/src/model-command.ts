@@ -985,7 +985,7 @@ function modelSmokeProviderFromArgs(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions-compatible provider smoke.");
-    }
+    } requirePermittedModel(env, model, "gateway");
     return {
       provider: new ChatCompletionsCompatibleProvider({
         id: providerId,
@@ -1012,7 +1012,7 @@ function modelSmokeProviderFromArgs(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for responses-compatible provider smoke.");
-    }
+    } requirePermittedModel(env, model, "gateway");
     return {
       provider: new StructuredResponsesProvider({
         id: providerId,
@@ -1750,3 +1750,4 @@ import { isEnvironmentVariableName, maskCaughtErrorText, maskEchoedSpan } from "
 // (omega release create --model-provider-smoke, --live-proof-suite), so they record a sha256 digest of their content.
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { requirePermittedModel } from "./model-policy.js";

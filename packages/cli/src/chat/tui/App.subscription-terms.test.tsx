@@ -19,6 +19,7 @@ const savedCiEnv = vi.hoisted(() => {
 
 import { render as inkRender, useInput } from "ink";
 import type { AuthOverlayProps } from "./components/AuthOverlay.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 
 // Exercise the retained OAuth/terms handler without pretending the production menu offers it.
 const retainedHandlerProbe = vi.hoisted(() => ({ enabled: false }));
@@ -179,6 +180,7 @@ describe("the first-run login menu in the TUI (X03)", () => {
       expectCardWrapped(rowsOf(terminal, "viewport"), columns);
       expect(flat(rowsOf(terminal, "history"))).not.toMatch(/starting .* OAuth/i);
       expect(events).toEqual([]);
+      await pause(CONSENT_SHORTCUT_ARM_MS + 25);
       stdin.type("y");
       await vi.waitFor(() => expect(events).toEqual(["card", "proceed", "browser"]));
       await vi.waitFor(() => expect(flat(rowsOf(terminal, "history"))).toContain("starting ChatGPT (OpenAI) OAuth sign-in… complete authorization, then return here."));

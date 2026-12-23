@@ -325,7 +325,7 @@ error: --header-file hdr must be readable by its owner only; run: chmod 600 hdr
 
 <details><summary>Source</summary>
 
-The mode check `(info.mode & 0o077) === 0` and its message: `packages/cli/src/trace-ship.ts:183`.
+The mode check `hasPrivateFilePermissions(info.mode)` and its message: `packages/cli/src/trace-ship.ts:184`. The check passes only with no group or other permission bits, `(mode & 0o077) === 0`, and is skipped on Windows: `packages/cli/src/private-file-permissions.ts:2-5`.
 
 </details>
 
@@ -407,7 +407,7 @@ A batch is tried up to 3 times. It is retried on 429, 502, 503 and 504, a networ
 omega trace export --trace-file <path> [--trace-id <id>] --format otlp [--out <new file>]
 ```
 
-`--format otlp` writes one OTLP/JSON request for the trace events, and `omega trace ship` uses the same converter, so the same events give the same bytes (`packages/cli/src/trace-command.ts:616-621`, `packages/cli/src/trace-ship.ts:410`). The request has `service.name` `omega` as its resource attribute and one `omega` scope (`packages/cli/src/trace-command.ts:678-681`).
+`--format otlp` writes one OTLP/JSON request for the trace events, and `omega trace ship` uses the same converter, so the same events give the same bytes (`packages/cli/src/trace-command.ts:616-621`, `packages/cli/src/trace-ship.ts:411`). The request has `service.name` `omega` as its resource attribute and one `omega` scope (`packages/cli/src/trace-command.ts:678-681`).
 
 What a caller reads from it:
 

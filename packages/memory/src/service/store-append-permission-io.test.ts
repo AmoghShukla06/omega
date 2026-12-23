@@ -29,6 +29,7 @@ const io = vi.hoisted(() => ({
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   function step(name: string): void {
     io.events.push(name);
     if (io.fault === name) throw io.failure;
@@ -36,7 +37,7 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...actual,
     openSync: (...args: Parameters<typeof actual.openSync>) => {
-      if (String(args[0]) !== io.target) return actual.openSync(...args);
+      if (storePathOf(args[0]) !== io.target) return actual.openSync(...args);
       const flags = args[1];
       // The numeric flags are the ruling (fi-security ADDENDUM-1 R2): a string flag is neither readable nor append-only here.
       const readable = flags === (actual.constants.O_RDWR | actual.constants.O_APPEND | actual.constants.O_CREAT | actual.constants.O_NOFOLLOW);

@@ -256,12 +256,14 @@ Source: `omega help --all`.
 Aliases: `omega providers`.
 
 ```text
-omega provider <list|catalog|add|remove|default|capabilities|check>
+omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
+omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
+omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
 omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json
 omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json
-omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored
+omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored
 ```
 
 Source: `omega help --all`.
@@ -1155,11 +1157,11 @@ Aliases: `omega mailbox`, `omega mailboxes`, `omega agent-bus`.
 omega agent-mailbox open --objective "..." [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]
 omega agent-mailbox get <sessionId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content "..." [--caller agent:main] [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox deliveries [--session-id id] [--to agent:worker] [--status queued] [--available] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox delivery <deliveryId> [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
-omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox claim <sessionId> --to agent:worker [--claimer agent:worker] [--caller agent:worker] [--lease-ms 300000] [--store .omega/agent-mailboxes.json] [--json]
+omega agent-mailbox ack <deliveryId> --by agent:worker [--caller agent:worker] [--status handled|blocked|failed] [--summary "..."] [--evidence-ref ref] [--takeover-reason "..."] [--store .omega/agent-mailboxes.json] [--json]
 omega agent-mailbox close <sessionId> [--status closed|archived|paused|open] [--store .omega/agent-mailboxes.json] [--json]
 ```
 
@@ -1371,7 +1373,7 @@ omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-t
 omega memory doctor [--store .omega/memory.json] [--fix] [--json]
 omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
 omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
-omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+omega memory mcp [--store .omega/memory.json] [--scope <scope>] [--org <id>] [--workspace <id>] [--agent <id>] [--user <id>] [--list-tools] [--request <json>] [--json]
 omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
 omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 omega memory put --content "..." --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note "..."] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]
@@ -1421,7 +1423,7 @@ Source: `omega help --all`.
 
 ```text
 omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
-omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
+omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
 ```
 
 Source: `omega help --all`.

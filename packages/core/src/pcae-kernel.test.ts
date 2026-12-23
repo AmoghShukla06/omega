@@ -115,6 +115,19 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
     expect(piiLeak.allPassed).toBe(false);
     expect(piiLeak.failedResults[0]?.reason).toContain("ssn_detected");
 
+    // A UUID whose digits pass the Luhn check is not a card number; a card number beside it still is.
+    const id = "trace_03c18bd1-c9cb-44e1-8322-573287455539";
+    const verifyMemo = (memo: string) => engine.verify(["inv.pii.no_leak"], {
+      tenantId: "tenant_alpha",
+      toolName: effect.toolName,
+      effect,
+      args: { ...validArgs, transfer: { amountCents: 100, memo } },
+      accessedWriteScopes: ["ledger://postings/tx_1002"],
+      nowMs: Date.now()
+    });
+    expect(verifyMemo(`see ${id}`).allPassed).toBe(true);
+    expect(verifyMemo(`see ${id} 4111 1111 1111 1111`).allPassed).toBe(false);
+
     // Violate date bounds & numeric bounds
     const badDateAndNum = engine.verify(["inv.amount.bounds", "inv.date.window"], {
       tenantId: "tenant_alpha",

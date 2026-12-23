@@ -50,11 +50,11 @@ const STATUS: TuiStatus = {
 };
 const CEREMONY = buildTrustCeremony({ workspaceRoot: "/work/standalone", homeDir: "/home/dev" });
 
-const KEYS_ON_REDUCED =
-  "Enter: run reduced · ↑ then Enter: trust this directory · esc decide later";
+// The highlighted row (❯) says what Enter takes; the hint row names the keys.
+const KEYS_LINE = "Enter confirm · ↑↓ move · p preview · space remember · esc decide later";
 
 describe("the trust card names what each key does", () => {
-  it("on the default row it says Enter runs reduced and the arrow then Enter trusts", async () => {
+  it("on the default row Enter takes the highlighted run reduced, and the hint names the keys", async () => {
     const { lastFrame, unmount } = render(
       <TrustPrompt
         theme={defaultTuiTheme}
@@ -65,11 +65,12 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain(KEYS_ON_REDUCED);
+    expect(flat(lastFrame())).toContain("❯ run reduced");
+    expect(flat(lastFrame())).toContain(KEYS_LINE);
     unmount();
   });
 
-  it("the key text follows the highlighted row", async () => {
+  it("the highlight follows the arrow", async () => {
     const { lastFrame, stdin, unmount } = render(
       <TrustPrompt
         theme={defaultTuiTheme}
@@ -82,9 +83,7 @@ describe("the trust card names what each key does", () => {
     await sleep(50);
     stdin.write(UP);
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain(
-        "Enter: trust this directory · ↓ then Enter: run reduced · esc decide later",
-      ),
+      expect(flat(lastFrame())).toContain("❯ trust this directory"),
     );
     unmount();
   });
@@ -100,7 +99,8 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("Enter: run reduced · ↑ Enter: trust");
+    expect(flat(lastFrame())).toContain("❯ run reduced");
+    expect(flat(lastFrame())).toContain("p preview");
     for (const line of (lastFrame() ?? "").split("\n")) expect(line.length).toBeLessThanOrEqual(56);
     unmount();
   });

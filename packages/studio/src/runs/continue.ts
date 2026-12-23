@@ -12,6 +12,7 @@ import {
 import { publishedRequestMetadata, StudioProtocolError, type StudioContinueRequest, type StudioResumeRequest, type StudioRunStatus } from "@omega/studio-protocol";
 import { bridgeEditCheckpoint, isBridgeWorkflow, type BridgePendingInterruptsApp } from "@omega/studio-adapter-bridge";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
+import { boundApprovalReceipts } from "../interrupts/bound-approvals.js";
 import { langGraphInterruptKeys, langGraphPausesAt, STUDIO_LANGGRAPH_ANSWERS } from "../interrupts/langgraph-pause.js";
 import { ownField } from "../own-fields.js";
 import type { StudioSelectedApproval } from "../resume-input.js";
@@ -293,7 +294,8 @@ export async function saveStudioContinuation(
   ctx = revisionContext(ctx, owner);
   const create = continueWorkflowRunRecord({
     record: continuation.base, workflow: ctx.fixture.workflow, input: continuation.input, run, streamEvents: events,
-    checkpointId: continuation.from.checkpoint.id, source: SOURCE
+    checkpointId: continuation.from.checkpoint.id, source: SOURCE,
+    metadata: boundApprovalReceipts(continuation.base, continuation.input)
   });
   if (continuation.coreClaimId !== undefined) return saveClaimedWorkflowRun(ctx.runs, create, continuation.coreClaimId);
   if (typeof ctx.runs.saveIf !== "function") return ctx.runs.save(create);

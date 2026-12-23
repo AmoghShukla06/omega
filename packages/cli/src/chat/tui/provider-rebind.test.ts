@@ -236,6 +236,44 @@ describe("TUI provider rebind", () => {
     expect(applied.agent.spec.tools).toContain("read_context");
   });
 
+  it("replaces provider-sensitive built-ins during a live model switch", () => {
+    const provider = new FixtureProvider("alternate-model");
+    const oldTool: ToolDefinition = {
+      name: "shell",
+      description: "old",
+      inputSchema: { type: "object", properties: {} },
+      async execute() { return "old"; },
+    };
+    const newTool: ToolDefinition = {
+      name: "shell",
+      description: "new",
+      inputSchema: { type: "object", properties: {} },
+      async execute() { return "new"; },
+    };
+    let reboundTools: readonly ToolDefinition[] = [];
+
+    const applied = applyTuiProviderRebind({
+      rebind: {
+        vendor: "alternate",
+        model: provider.id,
+        providerId: provider.id,
+        provider,
+        source: "custom",
+      },
+      tools: [oldTool],
+      rebuildToolsForProvider: () => [newTool],
+      getProjectInstructionText: () => undefined,
+      setModel: () => undefined,
+      setActiveProviderId: () => undefined,
+      setAgent: () => undefined,
+      setLiveProvider: () => undefined,
+      setTools: (tools) => { reboundTools = tools; },
+    });
+
+    expect(reboundTools).toEqual([newTool]);
+    expect(applied.agent.spec.tools).toEqual(["shell"]);
+  });
+
   it("does not mutate the visible binding when agent registration fails", () => {
     const provider = new FixtureProvider("alternate-model");
     const setTools = vi.fn();

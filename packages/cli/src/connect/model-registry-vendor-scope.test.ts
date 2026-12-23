@@ -206,7 +206,7 @@ describe("a bare id with no provider known", () => {
     expect(autoCompactionThresholdsFor("tiny-ctx")).toEqual({ forecastPct: 70, consentPct: 90 });
     expect(compactionKeepRecentTurnsFor("tiny-ctx")).toBeUndefined();
     const view = modelRegistryConfigView("tiny-ctx");
-    expect(view.contextWindowSource).toBe("catalog");
+    expect(view.contextWindowSource).toBe("default");
     expect(view.compaction.source).toBe("default");
     // A qualified spelling still names one entry.
     expect(findOverlayModel("wiz-local/tiny-ctx")?.contextWindow).toBe(16_000);
@@ -328,7 +328,7 @@ describe("gateway, Vertex, Claude Code and keyless sessions do not fall back to 
       });
       expect(compactionKeepRecentTurnsFor("gpt-4o-mini", vendor)).toBeUndefined();
       const view = modelRegistryConfigView("gpt-4o-mini", undefined, vendor);
-      expect(view.contextWindowSource).toBe("catalog");
+      expect(view.contextWindowSource).toBe("family");
       expect(view.compaction.source).toBe("default");
 
       const editMsg = await runModelRegistryArgv(

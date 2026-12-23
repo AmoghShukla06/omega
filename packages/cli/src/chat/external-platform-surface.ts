@@ -1,6 +1,10 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE, chatCommandPaletteTokens } from "./command-palette.js";
 import { CHAT_RETIRED_COMMANDS, formatRetiredChatCommandLine } from "./command-retirement.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { listConnectors, type ConnectorStatus } from "./connectors.js";
+import { loadSavedWorkflows } from "./saved-workflows.js";
+import { discoverSkillFiles } from "./skill-files.js";
 import {
   CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND,
   CHAT_SETUP_APPLY_COMMAND,
@@ -28,6 +32,7 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_PROTOCOL = "omega-chat-external-platform-w
 const MESSAGING_APP_SETUP_PROTOCOL = "omega-chat-messaging-app-setup/v0";
 const SESSION_CONTINUATION_PROTOCOL = "omega-chat-session-continuation/v0";
 const ONBOARDING_FLOW_PROTOCOL = "omega-chat-onboarding-flow/v0";
+const TEAM_ONBOARDING_INVENTORY_PROTOCOL = "omega-chat-team-onboarding/v1";
 
 export type ExternalPlatformCategory =
   | "continue-session"
@@ -248,6 +253,31 @@ interface ExternalPlatformOnboardingFlow {
   readonly next: readonly string[];
 }
 
+interface TeamOnboardingItem {
+  readonly name: string;
+  readonly command?: string;
+  readonly description: string;
+  readonly scope: "user" | "project" | "workspace";
+  readonly source: string;
+  readonly connectors: readonly string[];
+}
+
+interface TeamOnboardingConnector {
+  readonly id: string;
+  readonly label: string;
+  readonly connected: boolean;
+  readonly referencedBy: readonly string[];
+  readonly connectCommand?: "/connect --json";
+}
+
+interface TeamOnboardingInventory {
+  readonly protocol: typeof TEAM_ONBOARDING_INVENTORY_PROTOCOL;
+  readonly skills: readonly TeamOnboardingItem[];
+  readonly workflows: readonly TeamOnboardingItem[];
+  readonly connectors: readonly TeamOnboardingConnector[];
+  readonly tryFirst: string;
+}
+
 interface ExternalPlatformCommandSpec {
   readonly name: string;
   readonly aliases?: readonly string[];
@@ -377,6 +407,8 @@ export interface ExternalPlatformSlashCommandInput {
   readonly getProviderId: () => string;
   readonly getLocale?: () => ChatLocale | string | undefined;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Starts the local cited-research lane and writes its brief to the workspace when it settles. */
+  readonly startDeepResearchTask?: (question: string, json: boolean) => Promise<void>;
 }
 
 export type ChatExternalPlatformSlashCommands<Ctx> = readonly ChatSlashCommand<Ctx>[];
@@ -417,6 +449,7 @@ export interface ExternalPlatformReceipt {
   readonly integrationSetup?: ExternalPlatformIntegrationSetup;
   readonly continuationSetup?: ExternalPlatformContinuationSetup;
   readonly onboardingFlow?: ExternalPlatformOnboardingFlow;
+  readonly teamOnboarding?: TeamOnboardingInventory;
   readonly commands: {
     readonly local: readonly string[];
     readonly external: readonly string[];
@@ -609,6 +642,17 @@ const EXTERNAL_PLATFORM_TERMINAL_UX_PARITY: ExternalPlatformTerminalUxParity = {
   next: ["/platforms --parity --json", "/commands --json", "/queue --json", "/permissions --json", "/compact"]
 };
 
+const DEEP_RESEARCH_COMMAND: ExternalPlatformCommandSpec = {
+  name: "/deep-research",
+  summary: "run a cited local research brief in the background - /deep-research <question>",
+  category: "cloud-workflow",
+  argumentMode: { kind: "freeform" },
+  purpose: "Start Omega's local researcher lane and save a cited Markdown brief under research/.",
+  external: [],
+  local: ["/deep-research <question>", "/tasks --json", "/task <id> --json"],
+  next: ["/tasks --json", "/task <id> --json"]
+};
+
 const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   {
     name: "/desktop",
@@ -700,13 +744,13 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/setup-bedrock",
-    summary: "sets up nothing: no Amazon Bedrock backend; points to the supported providers",
+    summary: "Bedrock chat setup posture: use the SDK route with static AWS auth",
     category: "integration",
     argumentMode: { kind: "none" },
-    purpose: "Say that this command sets up nothing because the chat has no Amazon Bedrock backend, and point to the providers the chat does support (/models, omega login <vendor>) without reading cloud credentials from chat.",
-    external: ["pick a supported provider in a shell: omega login <vendor>", "reach Bedrock models from the SDK with a bedrock:<model id> model spec, or through a proxy you run that serves an OpenAI-compatible API"],
-    local: ["/models --json", "/login --json", "/setup questions --json", "/setup verify --json", "/doctor --json"],
-    next: ["/models --json", "/login --json", "/setup verify --json"]
+    purpose: "Explain that chat supports Amazon Bedrock through --backend bedrock --model <id>, signed with static AWS keys (from the environment or a profile) or AWS_BEARER_TOKEN_BEDROCK, in the region AWS_REGION, AWS_DEFAULT_REGION or the profile names. This command reads and changes no credentials.",
+    external: ["configure static AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (and optional AWS_SESSION_TOKEN), or a static-key AWS profile, outside chat", "or set AWS_BEARER_TOKEN_BEDROCK outside chat", "set AWS_REGION (or the profile's region), then run omega chat --backend bedrock --model <model id>"],
+    local: ["/models --json", "/setup questions --json", "/setup verify --json", "/doctor --json"],
+    next: ["/models --json", "/setup verify --json", "/doctor --json"]
   },
   {
     name: "/setup-vertex",
@@ -1079,18 +1123,6 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     next: ["/agents --json", "/background coder <task>", "/tasks --json"]
   },
   {
-    name: "/deep-research",
-    summary: "deep research workflow posture - /deep-research <question>",
-    category: "cloud-workflow",
-    argumentMode: { kind: "freeform" },
-    inventoryOnly: true,
-    requiresHostedBackend: true,
-    purpose: "Map hosted deep research to Omega researcher lanes and MCP resource review.",
-    external: ["run hosted deep research when web access is configured"],
-    local: ["/background researcher <question>", "/resources --json", "/prompts --json", "/handoff --json"],
-    next: ["/background researcher <question>", "/resources --json"]
-  },
-  {
     name: "/run-skill-generator",
     summary: "skill generator posture - /run-skill-generator <goal>",
     category: "cloud-workflow",
@@ -1234,12 +1266,6 @@ const EXTERNAL_PLATFORM_WORKFLOW_PLAN_SPECS: Readonly<Record<string, ExternalPla
     recoverCommands: ["/tasks --json", "/cancel-task <id>", "/handoff --json"],
     next: ["/agents --json", "/background coder <task>", "/tasks --json"]
   },
-  "/deep-research": {
-    localCommands: ["/resources --json", "/prompts --json", "/background researcher <question>", "/tasks --json", "/handoff --json"],
-    verifyCommands: ["/tasks --json", "/resources --json", "/handoff --json"],
-    recoverCommands: ["/tasks --json", "/cancel-task <id>", "/handoff --json"],
-    next: ["/background researcher <question>", "/resources --json", "/tasks --json"]
-  },
   "/run-skill-generator": {
     localCommands: ["/skills --json", "/plan <skill goal>", "/review <skill goal>", "/commands --category capabilities --json"],
     verifyCommands: ["/skills --json", "/commands --category capabilities --json", "/review <skill goal>"],
@@ -1303,7 +1329,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy, single code-block copy (/copy code [n]), and the fallback posture are native" },
   { externalCommand: "/cost", omegaCommand: "/cost --json", coverage: "native", note: "cost is a native compact usage receipt" },
   { externalCommand: "/debug", omegaCommand: "/debug --json", coverage: "native", note: "debug/runtime posture is native and no-turn" },
-  { externalCommand: "/deep-research", omegaCommand: "/background researcher <question> | /resources --json", coverage: "posture", note: "hosted deep research requires backend support and is not exposed as an end-user slash command" },
+  { externalCommand: "/deep-research", omegaCommand: "/deep-research <question>", coverage: "workflow-equivalent", note: "local researcher lane writes a cited Markdown brief to research/<slug>.md and returns a read-back receipt" },
   { externalCommand: "/delete", omegaCommand: "/delete confirm [--json]", coverage: "native", note: "session deletion is native and requires explicit confirmation" },
   { externalCommand: "/desktop", omegaCommand: "/export [file]", coverage: "posture", note: "retired: there is no desktop app; typed, it answers one line pointing at /export" },
   { externalCommand: "/diff", omegaCommand: "/diff --json", coverage: "native", note: "recent edit/diff inspection is native" },
@@ -1362,7 +1388,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/schedule", omegaCommand: "/schedule in 5m <prompt> | every 1h <prompt> | at <iso> <prompt> | list | cancel <id>", coverage: "native", note: "the local scheduler: writes the task to the project's .omega/scheduled-tasks.json; hosted routines (/routines) are not available in this release" },
   { externalCommand: "/scroll-speed", omegaCommand: "/scroll-speed", coverage: "posture", note: "fullscreen scroll tuning stays in the host terminal" },
   { externalCommand: "/security-review", omegaCommand: "/security-review [scope]", coverage: "native", note: "security review prompt workflow is native and governed" },
-  { externalCommand: "/setup-bedrock", omegaCommand: "/setup-bedrock", coverage: "posture", note: "the chat has no Bedrock backend (the SDK has a bedrock: route); the receipt points to the supported providers without reading cloud credentials" },
+  { externalCommand: "/setup-bedrock", omegaCommand: "/setup-bedrock", coverage: "posture", note: "chat routes Bedrock through --backend bedrock --model <id> and the SDK; the receipt names supported static AWS auth without reading cloud credentials" },
   { externalCommand: "/setup-vertex", omegaCommand: "/setup-vertex", coverage: "posture", note: "Vertex setup maps to provider/config verification without reading cloud credentials" },
   { externalCommand: "/simplify", omegaCommand: "/simplify [target]", coverage: "native", note: "simplification cleanup is a native governed prompt workflow" },
   { externalCommand: "/skills", omegaCommand: "/skills --json", coverage: "native", note: "skill inventory posture is native" },
@@ -1429,7 +1455,29 @@ export function createExternalPlatformSlashCommands<Ctx>(
     }
   };
 
-  return [inventoryCommand, ...EXTERNAL_PLATFORM_COMMANDS
+  const deepResearchCommand: ChatSlashCommand<Ctx> = {
+    name: DEEP_RESEARCH_COMMAND.name,
+    summary: DEEP_RESEARCH_COMMAND.summary,
+    acceptsArgs: true,
+    source: "builtin",
+    resultChannel: { surface: "the background task list", inspect: "/tasks" },
+    run: async (line) => {
+      const parsed = parseExternalPlatformArgs(line, input.json, DEEP_RESEARCH_COMMAND);
+      if (!parsed.ok) {
+        writeOut(input.io, formatExternalPlatformArgumentError(line, parsed, DEEP_RESEARCH_COMMAND, externalPlatformWorkflowCockpit(input)));
+        return;
+      }
+      if (input.startDeepResearchTask === undefined) {
+        writeOut(input.io, parsed.json
+          ? `${JSON.stringify({ deepResearch: { ok: false, reason: "background_runtime_not_ready" } })}\n`
+          : "\n  Deep research is unavailable until the background runtime is ready.\n");
+        return;
+      }
+      await input.startDeepResearchTask(parsed.args.join(" "), parsed.json);
+    }
+  };
+
+  return [inventoryCommand, deepResearchCommand, ...EXTERNAL_PLATFORM_COMMANDS
     .filter((spec) => spec.inventoryOnly !== true)
     .map((spec): ChatSlashCommand<Ctx> => {
       const aliases = externalPlatformDispatchAliases(spec);
@@ -1440,7 +1488,7 @@ export function createExternalPlatformSlashCommands<Ctx>(
         acceptsArgs: true,
         source: "builtin",
         ...(isHiddenExternalPlatformSlashCommand(spec) ? { hidden: true } : {}),
-        run: (line) => {
+        run: async (line) => {
           // TUI-B09 (X19; lead ruling 147): a retired command answers with one line naming the real way, whatever
           // its arguments; `--json` keeps the full receipt below for scripts.
           const json = input.json || /(?:^|\s)--json(?:\s|$)/u.test(line);
@@ -1459,7 +1507,10 @@ export function createExternalPlatformSlashCommands<Ctx>(
             writeOut(input.io, formatExternalPlatformArgumentError(line, parsed, spec, workflow));
             return;
           }
-          writeOut(input.io, formatExternalPlatformReceipt(buildExternalPlatformReceipt(input, spec, parsed, workflow), parsed.json));
+          const teamOnboarding = spec.name === "/team-onboarding"
+            ? await buildTeamOnboardingInventory(input.workspaceRoot, input.io)
+            : undefined;
+          writeOut(input.io, formatExternalPlatformReceipt(buildExternalPlatformReceipt(input, spec, parsed, workflow, teamOnboarding), parsed.json));
         }
       };
     })];
@@ -1975,11 +2026,93 @@ function parseExternalPlatformParityCoverage(value: string): ExternalPlatformPar
     : undefined;
 }
 
+async function buildTeamOnboardingInventory(
+  workspaceRoot: string,
+  io: ChatCommandIo
+): Promise<TeamOnboardingInventory> {
+  const env = io.env ?? process.env;
+  const skillFiles = await discoverSkillFiles({
+    workspaceRoot,
+    env,
+    projectAllowed: directoryTrustAllowsRelaxations({ workspaceRoot, env })
+  });
+  const workflows = loadSavedWorkflows(
+    workspaceRoot,
+    (token) => CHAT_COMMAND_PALETTE.some(([name]) => name.toLowerCase() === token.toLowerCase()),
+    { env }
+  ).accepted;
+  const catalog = listConnectors("user", { env, cwd: workspaceRoot });
+  const skills = skillFiles.entries.map((skill): TeamOnboardingItem => ({
+    name: skill.name,
+    description: skill.description,
+    scope: skill.scope,
+    source: skill.source,
+    connectors: referencedConnectorIds(skill.instructions, catalog)
+  }));
+  const savedWorkflows = workflows.map((workflow): TeamOnboardingItem => ({
+    name: workflow.name,
+    command: workflow.command,
+    description: workflow.workflow.description ?? workflow.workflow.name,
+    scope: workflow.scope,
+    source: workflow.path,
+    connectors: referencedConnectorIds(workflow.workflow, catalog)
+  }));
+  const referencedBy = new Map<string, string[]>();
+  for (const item of [...skills, ...savedWorkflows]) {
+    for (const id of item.connectors) {
+      const users = referencedBy.get(id) ?? [];
+      users.push(item.command ?? item.name);
+      referencedBy.set(id, users);
+    }
+  }
+  const connectors = catalog
+    .filter((connector) => referencedBy.has(connector.id))
+    .map((connector): TeamOnboardingConnector => ({
+      id: connector.id,
+      label: connector.label,
+      connected: connector.connected,
+      referencedBy: referencedBy.get(connector.id) ?? [],
+      ...(!connector.connected ? { connectCommand: "/connect --json" as const } : {})
+    }));
+  const firstWorkflow = savedWorkflows[0];
+  const firstSkill = skills[0];
+  const tryFirst = firstWorkflow?.command !== undefined
+    ? `Run ${firstWorkflow.command} with a small real task.`
+    : firstSkill !== undefined
+      ? `Ask Omega to use the ${firstSkill.name} skill for its first task.`
+      : "Run /connect --json to choose the first connector for this team.";
+  return {
+    protocol: TEAM_ONBOARDING_INVENTORY_PROTOCOL,
+    skills,
+    workflows: savedWorkflows,
+    connectors,
+    tryFirst
+  };
+}
+
+function referencedConnectorIds(value: unknown, catalog: readonly ConnectorStatus[]): readonly string[] {
+  let text: string;
+  try {
+    text = typeof value === "string" ? value : JSON.stringify(value) ?? "";
+  } catch {
+    return [];
+  }
+  return catalog
+    .filter((connector) => [connector.id, connector.label].some((term) => connectorReferenceMatches(text, term)))
+    .map((connector) => connector.id);
+}
+
+function connectorReferenceMatches(text: string, term: string): boolean {
+  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return escaped.length > 0 && new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "iu").test(text);
+}
+
 function buildExternalPlatformReceipt(
   input: ExternalPlatformSlashCommandInput,
   spec: ExternalPlatformCommandSpec,
   parsed: ParsedExternalPlatformArgs & { readonly ok: true },
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  teamOnboarding?: TeamOnboardingInventory
 ): ExternalPlatformReceipt {
   const integrationSetup = buildExternalPlatformIntegrationSetup(spec, parsed);
   const continuationSetup = buildExternalPlatformContinuationSetup(input, spec, parsed);
@@ -2021,6 +2154,7 @@ function buildExternalPlatformReceipt(
     ...(integrationSetup !== undefined ? { integrationSetup } : {}),
     ...(continuationSetup !== undefined ? { continuationSetup } : {}),
     ...(onboardingFlow !== undefined ? { onboardingFlow } : {}),
+    ...(teamOnboarding !== undefined ? { teamOnboarding } : {}),
     commands: {
       local: spec.local,
       external: spec.external
@@ -2730,6 +2864,7 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
     ...(receipt.onboardingFlow !== undefined
       ? [`    onboarding  : ${receipt.onboardingFlow.kind}; next ${receipt.onboardingFlow.next.join(" | ")}`]
       : []),
+    ...(receipt.teamOnboarding !== undefined ? formatTeamOnboardingInventory(receipt.teamOnboarding) : []),
     `    session     : ${receipt.session.id} | project=${receipt.session.project}`,
     "    boundary    : no model turn | no shell | no network | no browser launch | no secret reads | no writes",
     `    local       : ${receipt.commands.local.join(" | ")}`,
@@ -2737,6 +2872,25 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
     `    next        : ${receipt.next.join(" | ")}`,
     ""
   ].join("\n");
+}
+
+function formatTeamOnboardingInventory(inventory: TeamOnboardingInventory): readonly string[] {
+  const skillRows = inventory.skills.map((skill) =>
+    `    skill       : ${skill.name} — ${skill.description} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
+  );
+  const workflowRows = inventory.workflows.map((workflow) =>
+    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${workflow.description} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
+  );
+  const connectorRows = inventory.connectors.map((connector) =>
+    `    connector   : ${connector.label} (${connector.id}) — ${connector.connected ? "connected" : `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
+  );
+  return [
+    `    team setup  : ${inventory.skills.length} skill${inventory.skills.length === 1 ? "" : "s"} · ${inventory.workflows.length} workflow${inventory.workflows.length === 1 ? "" : "s"}`,
+    ...(skillRows.length > 0 ? skillRows : ["    skill       : none found"]),
+    ...(workflowRows.length > 0 ? workflowRows : ["    workflow    : none found"]),
+    ...(connectorRows.length > 0 ? connectorRows : ["    connector   : none referenced"]),
+    `    try first  : ${inventory.tryFirst}`
+  ];
 }
 
 function formatExternalPlatformLocalAction(action: ExternalPlatformLocalAction): string {

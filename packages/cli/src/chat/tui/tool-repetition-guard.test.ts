@@ -11,6 +11,7 @@ import {
   resolveToolRepetitionGuardMode,
   shouldDeliverToolRepetitionNotice,
   sourceDiversityContinuationPolicy,
+  toolCallCapStopReceipt,
   toolRepetitionGuardResponse,
   toolRepetitionVisibleReceipt,
 } from "./tool-repetition-guard.js";
@@ -73,6 +74,12 @@ describe("tool repetition guard policy", () => {
   it("leaves off and advisory modes uncapped even when an override is present", () => {
     expect(resolveMaxToolCallsPerTurn("off", "12")).toBeUndefined();
     expect(resolveMaxToolCallsPerTurn("advisory", "12")).toBeUndefined();
+  });
+
+  it("explains how to resume after a tool-call cap", () => {
+    expect(toolCallCapStopReceipt(32)).toBe(
+      "Tool-call limit reached (32 calls); the turn stopped with partial work. Type /continue to resume with a fresh tool budget.",
+    );
   });
 
   it("enforces finalization only in enforce mode while preserving injected messages", () => {

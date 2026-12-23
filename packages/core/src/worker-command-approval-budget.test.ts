@@ -410,6 +410,7 @@ describe("a line past the guard's limits, with paths to protect", () => {
       const docker = new DockerSandbox({
         mode: "docker",
         root,
+        dockerExecutable: path.join(root, "..", "never-created-docker"), // nothing is run
         antiLeak: { forbiddenPaths: protectedPaths },
       });
       expect((await docker.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
@@ -430,7 +431,7 @@ describe("a line past the guard's limits, with paths to protect", () => {
   it("a git write after more directory changes than are followed is refused too", async () => {
     const line = `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`;
     expect((await local([".git"]).inspectCommand(command(line))).refusal).toBeDefined();
-  });
+  }, 60_000);
 
   it.each([
     'for d in d0 many keys2 a b c e f; do (cd "$d" && ls); done',

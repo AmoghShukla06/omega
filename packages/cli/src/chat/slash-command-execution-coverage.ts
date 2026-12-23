@@ -208,6 +208,14 @@ const MODEL_BACKED_SCENARIOS: Readonly<Record<string, ChatSlashModelBackedExecut
     protocol: "omega-chat-background-lane/v0",
     requiredPaths: [["ok"], ["id"], ["agent"], ["task"], ["status"], ["scope"]],
   },
+  "/deep-research": {
+    command: "/deep-research",
+    invocation: "/deep-research which parser is faster --json",
+    expectation: "runs-workflow-receipt",
+    receiptPath: ["background"],
+    protocol: "omega-chat-background-lane/v0",
+    requiredPaths: [["ok"], ["id"], ["agent"], ["task"], ["status"], ["scope"]],
+  },
   "/task-tree": [
     {
       command: "/task-tree",

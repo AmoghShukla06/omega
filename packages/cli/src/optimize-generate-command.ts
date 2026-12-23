@@ -17,7 +17,7 @@ import {
   type SimulationScenario,
   type TraceSink
 } from "@omega/core";
-import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js"; import { fileReadReason } from "./file-read-reason.js";
+import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js"; import { fileReadReason } from "./file-read-reason.js"; import { readJsonInput } from "./run-spec-file.js";
 
 /**
  * `omega optimize --generate`: reflective candidate generation. The plan's first candidate is the current
@@ -186,7 +186,7 @@ function generateReportLines(
 }
 
 async function loadHeldOutEvalSuites(planPath: string): Promise<EvalSuite[]> {
-  const raw = JSON.parse(await readFile(planPath, "utf8")) as { readonly heldOutEvalSuites?: unknown };
+  const raw = (await readJsonInput(planPath, "omega optimize")) as { readonly heldOutEvalSuites?: unknown };
   const entries = Array.isArray(raw.heldOutEvalSuites) ? raw.heldOutEvalSuites.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
   const planDir = path.dirname(path.resolve(planPath));
   return Promise.all(entries.map(async (entry) => {
@@ -227,7 +227,7 @@ async function readHeldOutEvalSuiteJson(filePath: string, entry: string): Promis
     throw new Error(`Held-out eval suite ${entry} (listed in heldOutEvalSuites) could not be read: ${fileReadReason(error)}.`);
   }
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
   } catch {
     throw new Error(`Held-out eval suite ${entry} is not valid JSON.`);
   }
