@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5138,
+    "filesScanned": 5145,
     "variables": 663,
     "documented": 529,
     "undocumented": 134,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 689,
+    "readSites": 690,
     "namedSites": 862
   },
   "describedButNotFound": [
@@ -113,7 +113,7 @@
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_CHAT_BUDGET_EXCEEDED": [
-      "packages/cli/src/chat-command.ts:2351",
+      "packages/cli/src/chat/budget-stop.ts:35",
       "packages/cli/src/chat/hard-budget.ts:23",
       "packages/cli/src/chat/hard-budget.ts:51"
     ],
@@ -295,7 +295,7 @@
       "packages/cli/src/output-mask-stream.ts:2129"
     ],
     "OMEGA_OUTPUT_SCHEMA_MISMATCH": [
-      "packages/cli/src/chat-command.ts:3372"
+      "packages/cli/src/chat-command.ts:3373"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
       "packages/core/src/runtime.ts:997"
@@ -2988,7 +2988,7 @@
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1037",
-        "packages/cli/src/chat-command.ts:3437",
+        "packages/cli/src/chat-command.ts:3435",
         "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:43"
       ],
@@ -4734,6 +4734,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1599",
         "packages/cli/src/chat/approval-gate.ts:1708",
+        "packages/cli/src/chat/config-model-choice.ts:100",
         "packages/cli/src/chat/sandbox-policy.ts:57",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:197",
