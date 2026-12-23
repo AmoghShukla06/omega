@@ -388,7 +388,7 @@ function restoreTranscriptRow(entry: unknown): Message | undefined {
   const entryObj = entry as Record<string, unknown>;
   const role = entryObj.role;
   const content = entryObj.content;
-  if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+  if ((role !== "user" && role !== "assistant") || typeof content !== "string" || isBlankAnswerRow(entryObj)) {
     return undefined;
   }
   const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
@@ -2083,4 +2083,12 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
     return undefined;
   }
   return value as ChatFailedTurnRecord;
+}
+
+/**
+ * A saved answer with no text: an older release wrote one for an answer stopped before any text was shown. Some
+ * providers refuse every request whose history holds one, so it is not restored.
+ */
+function isBlankAnswerRow(row: Record<string, unknown>): boolean {
+  return row.role === "assistant" && typeof row.content === "string" && row.content.trim().length === 0 && validAnswerCaveat(ownField(row, "caveat")) === undefined;
 }

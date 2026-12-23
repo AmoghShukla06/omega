@@ -89,8 +89,49 @@ const server = http.createServer((req, res) => {
 server.listen(0, "127.0.0.1", () => console.log(String(server.address().port)));
 `;
 
-async function withStubModel<T>(run: (baseUrl: string) => T): Promise<T> {
-  const child = spawn(process.execPath, ["-e", STUB_MODEL_SERVER], { stdio: ["ignore", "pipe", "inherit"] });
+/**
+ * A local Anthropic-style model with the API's own rule: an earlier message with no text is a 400. A message containing
+ * `silent-turn` gets response headers and then nothing; `cut-turn` gets some text and then nothing.
+ */
+const STUB_ANTHROPIC_SERVER = `
+const http = require("node:http");
+const textOf = (content) => typeof content === "string" ? content : (content || []).map((p) => p.text || "").join("");
+const server = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => { raw += c; });
+  req.on("end", () => {
+    const body = JSON.parse(raw || "{}");
+    const messages = body.messages || [];
+    if (messages.slice(0, -1).some((m) => textOf(m.content) === "")) {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "messages: all messages must have non-empty content except for the optional final assistant message" } }));
+    }
+    const text = messages.length === 0 ? "" : textOf(messages[messages.length - 1].content);
+    const reply = "Stub: " + text;
+    const usage = { input_tokens: 1, output_tokens: 1 };
+    if (!body.stream) {
+      if (/(silent|cut)-turn/.test(text)) return;
+      res.setHeader("content-type", "application/json");
+      return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: reply }], stop_reason: "end_turn", usage }));
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (text.includes("silent-turn")) return res.flushHeaders();
+    const send = (event) => res.write("event: " + event.type + "\\ndata: " + JSON.stringify(event) + "\\n\\n");
+    send({ type: "message_start", message: { id: "m", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage } });
+    send({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    send({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply } });
+    if (text.includes("cut-turn")) return;
+    send({ type: "content_block_stop", index: 0 });
+    send({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage });
+    send({ type: "message_stop" });
+    res.end();
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(String(server.address().port)));
+`;
+
+async function withStubModel<T>(run: (baseUrl: string) => T, script = STUB_MODEL_SERVER): Promise<T> {
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
   try {
     const port = await new Promise<string>((resolve, reject) => {
       child.stdout.once("data", (data: Buffer) => resolve(data.toString().trim()));
@@ -187,6 +228,26 @@ describe("interactive line source (real PTY)", () => {
     expect(run.failedWait).toBeNull();
     expect(run.transcript).not.toContain("Stub: slow-turn");
     expect(run.transcript.slice(run.transcript.indexOf("interrupted — stopped mid-turn"))).toMatch(/Stub: [\s\S]*after t3/u);
+  }, 150_000);
+
+  it.each([
+    ["Ctrl-C before the answer has text", "silent-turn", "\u0003"],
+    ["Ctrl-C after some text arrived", "cut-turn", "\u0003"],
+    ["/stop", "silent-turn", "/stop\r"]
+  ])("%s: a provider that refuses empty messages answers the next prompt", async (_name, first, stop) => {
+    const run = await withStubModel((baseUrl) => drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", `${first} t1\r`], ["sleep", 4],
+      ["send", stop], ["wait", "interrupted", 15], ["sleep", 1],
+      ["send", "after t2\r"], ["wait", "Next:", 40],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ], { ANTHROPIC_BASE_URL: baseUrl.replace(/\/v1$/u, ""), ANTHROPIC_API_KEY: "stub-key" }, {
+      args: ["--backend", "anthropic", "--model", "claude-sonnet-4-6"],
+      config: { backend: "anthropic", model: "claude-sonnet-4-6", setup: { completedAt: "2026-06-20T00:00:00.000Z", smokePreference: "local-no-secret" } }
+    }), STUB_ANTHROPIC_SERVER);
+    expect(run.transcript).not.toContain("Turn failed");
+    expect(run.transcript.slice(run.transcript.indexOf("interrupted — stopped mid-turn"))).toMatch(/Stub: [\s\S]*after t2/u);
+    expect(run.failedWait).toBeNull();
   }, 150_000);
 
   it("Ctrl-C during /compact stops the compaction and keeps the chat open", async () => {

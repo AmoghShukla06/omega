@@ -123,7 +123,7 @@ export interface CompletedTurnCheckpointResult {
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
   input.history.push(
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
-    { role: "assistant", content: input.assistantContent }
+    ...(input.assistantContent.trim().length > 0 ? [{ role: "assistant" as const, content: input.assistantContent }] : []) // stopped before any text: no row, as in the full-screen chat
   );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }

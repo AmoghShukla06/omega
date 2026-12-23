@@ -20,6 +20,7 @@ import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import { collector, type SettleCollector } from "./tui/settle-fixture.test-helper.js";
 import type { ChatTuiController, TuiMessage } from "./tui/types.js";
+import type { ChatCommandIo } from "./types.js";
 
 export type Reply = string | ModelResponse | Error;
 
@@ -143,6 +144,7 @@ export async function runLineChat(
   lines: readonly string[] | AsyncIterable<string>,
   args: readonly string[] = [],
   memory: MemoryStore = new InMemoryMemoryStore(),
+  io: Partial<ChatCommandIo> = {},
 ): Promise<{ readonly code: number; readonly out: string }> {
   let out = "";
   const code = await chatCommand(
@@ -163,6 +165,7 @@ export async function runLineChat(
             for (const line of lines) yield `${line}\n`;
           })()
         : (lines as AsyncIterable<string>),
+      ...io,
     },
   );
   return { code, out };
