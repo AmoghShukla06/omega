@@ -29,7 +29,7 @@
       "packages/core/src/otel-export.ts:134-136": [{ "text": "*/", "sha": "2288d3a67cd2" }],
       "packages/core/src/otel-genai-spans.ts:153-164": [{ "text": "const failed = [...runEvents].reverse().find((event) => event.kind === \"run.failed\");", "sha": "0c6b68857805" }],
       "packages/core/src/otel-genai-spans.ts:441-478": [{ "text": "attributes: compactAttributes({", "sha": "a1c3db35c419" }],
-      "packages/core/src/otel-genai-spans.ts:45-62": [{ "text": "export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options: OTelGenAISpanOptions = {}): Array<OTelGenAISpan & { readonly traceState?: string }> {", "sha": "03f4007a3a20" }],
+      "packages/core/src/otel-genai-spans.ts:45-62": [{ "text": "export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options: OTelGenAISpanOptions = {}): Array<OTelGenAISpan & { readonly traceState?: string }> {", "sha": "7842268aa500" }],
       "packages/core/src/runtime.ts:2382-2384": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:5711-5775": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "0a6535b76166" }],
       "packages/core/src/runtime.ts:841-847": [{ "text": "}", "sha": "57453359e14a" }],

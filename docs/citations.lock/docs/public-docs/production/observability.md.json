@@ -65,7 +65,7 @@
       "packages/core/src/otel-genai-content.ts:54-100": [{ "text": "/** Evaluation scores are OTLP doubles even for 0/1; reasons use the existing redaction/UTF-8 budget. */", "sha": "41611237c018" }],
       "packages/core/src/otel-genai-content.ts:74-100": [{ "text": "/** Same pairing and span ids as the canonical mapper; only side-table details can supply content. */", "sha": "26c52fd2042f" }],
       "packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145": [{ "text": "function expectTiming(chat: ReturnType<typeof exportedChat>): void {", "sha": "4f4634b85bfe" }],
-      "packages/core/src/otel-genai-spans.ts:140-192": [{ "text": "function rootRunSpans(events: readonly TraceEvent[], keep: EventDataFilter): OTelGenAISpan[] {", "sha": "efd4a4702263" }],
+      "packages/core/src/otel-genai-spans.ts:140-192": [{ "text": "function rootRunSpans(events: readonly TraceEvent[], keep: EventDataFilter): OTelGenAISpan[] {", "sha": "d63260fb1390" }],
       "packages/core/src/otel-genai-spans.ts:184-185": [{ "text": "\"omega.run.id\": runId,", "sha": "c2fb82828179" }],
       "packages/core/src/otel-genai-spans.ts:194-219": [{ "text": "/** An eval suite records its events under a run of its own with no `run.started`: give it a root. */", "sha": "e7f67850a2d5" }],
       "packages/core/src/otel-genai-spans.ts:423-463": [{ "text": "const responseData = response !== undefined && Object.hasOwn(response, \"data\") ? response.data : undefined;", "sha": "d5092f070298" }],

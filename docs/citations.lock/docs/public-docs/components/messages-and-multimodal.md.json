@@ -57,7 +57,7 @@
       "packages/core/src/tool-media-window.ts:152-171": [{ "text": "prune(messages) {", "sha": "00a53ade02a9" }],
       "packages/core/src/tool-media-window.ts:57-89": [{ "text": "export function createRunToolMediaWindow(", "sha": "c7aeb9ba94fd" }],
       "packages/core/src/tool-media-window.ts:92-151": [{ "text": "readmit(executed, rewritten) {", "sha": "4cbcda9ce2a9" }],
-      "packages/core/src/tools.ts:343-453": [{ "text": "/**", "sha": "7db67d43d1b9" }, { "text": "/**", "sha": "7db67d43d1b9" }],
+      "packages/core/src/tools.ts:343-453": [{ "text": "/**", "sha": "98c7b13cd78c" }, { "text": "/**", "sha": "98c7b13cd78c" }],
       "packages/core/src/tools.ts:59-73": [{ "text": "/**", "sha": "17cd5093b202" }],
       "packages/core/src/tools.ts:738-772": [{ "text": "const providerMediaRejection = (parts: readonly ContentPart[]): ToolMediaAdmissionRejection | undefined => {", "sha": "ea8930412b9e" }],
       "packages/core/src/tools.ts:879-889": [{ "text": "if (!retained.accepted) {", "sha": "90d8bb8caddc" }],
