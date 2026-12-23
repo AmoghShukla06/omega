@@ -251,8 +251,9 @@ describe.runIf(LINUX)("planner: tmpfs over a dedicated parent, a /dev/null bind 
     const result = await runScript(thePlan, [base, dir]);
     expect(result.status, result.stderr).toBe(0);
     const tmpfsAt = result.calls.indexOf(`mount -t tmpfs -o ro,nosuid,nodev,noexec,mode=0555,size=4k tmpfs ${dir}`);
-    expect(tmpfsAt).toBeGreaterThan(result.calls.indexOf(`mount -o remount,bind,ro -- ${base} ${base}`));
-    expect(tmpfsAt).toBeGreaterThan(result.calls.indexOf(`mount -o remount,bind,ro -- ${dir} ${dir}`));
+    const callIndex = (call: string): number => { expect(result.calls).toContain(call); return result.calls.indexOf(call); };
+    expect(tmpfsAt).toBeGreaterThan(callIndex(`mount -o remount,bind,ro -- ${base}`));
+    expect(tmpfsAt).toBeGreaterThan(callIndex(`mount -o remount,bind,ro -- ${dir}`));
   });
 });
 

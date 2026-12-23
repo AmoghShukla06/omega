@@ -9,6 +9,7 @@ import {
   LINUX_MOUNT_HOME_SECRET_PATHS,
   LINUX_MOUNT_SETUP_SCRIPT,
   linuxMountCommand,
+  mountinfoEscape,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
   setLinuxMountProbeForTests
@@ -30,8 +31,8 @@ afterEach(async () => {
   setLinuxMountProbeForTests(undefined);
   for (const directory of created.splice(0)) await rm(directory, { recursive: true, force: true });
 });
-async function scratch(prefix: string): Promise<string> {
-  const directory = await mkdtemp(path.join(tmpdir(), prefix));
+async function scratch(prefix: string, parent = tmpdir()): Promise<string> {
+  const directory = await mkdtemp(path.join(parent, prefix));
   created.push(directory);
   return directory;
 }
@@ -168,7 +169,7 @@ describe("LINUX_MOUNT_SETUP_SCRIPT with stub mount and setpriv (a simulation of 
     const log = path.join(dir, "calls.log");
     const mount = path.join(dir, "mount");
     const setpriv = path.join(dir, "setpriv");
-    await writeFile(mount, `#!/bin/sh\necho "mount $*" >> "${log}"\n[ -z "$STUB_MOUNT_FAIL" ] || [ "$*" != "$STUB_MOUNT_FAIL" ] || exit 1\n`);
+    await writeFile(mount, `#!/bin/sh\necho "mount $*" >> "${log}"\n[ -z "$STUB_MOUNT_FAIL" ] || [ "\${*#"$STUB_MOUNT_FAIL"}" = "$*" ] || exit 1\n`);
     await writeFile(setpriv, `#!/bin/sh\necho "setpriv $*" >> "${log}"\nwhile [ "$1" != "--" ] && [ $# -gt 0 ]; do shift; done; shift; exec "$@"\n`);
     await chmod(mount, 0o755);
     await chmod(setpriv, 0o755);
@@ -178,10 +179,10 @@ describe("LINUX_MOUNT_SETUP_SCRIPT with stub mount and setpriv (a simulation of 
     await mkdir(hidden);
     return { dir, log, mount, setpriv, ro, hidden };
   }
-  const run = (h: Awaited<ReturnType<typeof harness>>, extraEnv: Record<string, string> = {}, paths: { ro: string[]; hidden: string[] }): ReturnType<typeof spawnSync> => {
-    // The stub mount mounts nothing, so the read-only check reads a mountinfo fixture that lists every path as read-only.
+  const run = (h: Awaited<ReturnType<typeof harness>>, extraEnv: Record<string, string> = {}, paths: { ro: string[]; hidden: string[] }, options = "ro,relatime"): ReturnType<typeof spawnSync> => {
+    // The stub mount mounts nothing, so the read-only check reads a mountinfo fixture that lists every path with `options`.
     const mountinfo = path.join(h.dir, "mountinfo");
-    writeFileSync(mountinfo, [...paths.ro, ...paths.hidden].map((entry) => `36 25 0:30 / ${entry} ro,relatime - ext4 /dev/sda1 rw`).join("\n") + "\n");
+    writeFileSync(mountinfo, [...paths.ro, ...paths.hidden].map((entry) => `36 25 0:30 / ${mountinfoEscape(entry)} ${options} - ext4 /dev/sda1 rw`).join("\n") + "\n");
     const wrapped = linuxMountCommand(undefined, { readOnly: paths.ro, hidden: paths.hidden, skipped: [] }, { mount: h.mount, setpriv: h.setpriv, shell: "/bin/sh", stat: "/usr/bin/stat" }, "/bin/echo", ["ran"], { unshare: "/bin/true", mountinfo });
     // Drop the unshare prefix: run the script itself, as unshare would after making the namespaces.
     const script = wrapped.args.slice(wrapped.args.indexOf("--") + 1);
@@ -196,7 +197,8 @@ describe("LINUX_MOUNT_SETUP_SCRIPT with stub mount and setpriv (a simulation of 
     const calls = (await readFile(h.log, "utf8")).trim().split("\n");
     expect(calls[0]).toBe("mount --make-rprivate /");
     expect(calls[1]).toBe(`mount --bind -- ${h.ro} ${h.ro}`);
-    expect(calls[2]).toBe(`mount -o remount,bind,ro -- ${h.ro} ${h.ro}`);
+    // The path once: with a source too, `mount` drops the flags of a nosuid or noexec mount and the kernel refuses the remount.
+    expect(calls[2]).toBe(`mount -o remount,bind,ro -- ${h.ro}`);
     expect(calls[3]).toContain("tmpfs");
     expect(calls[3]).toContain(h.hidden);
     expect(calls[calls.length - 1]).toMatch(/^setpriv .*--no-new-privs/);
@@ -211,9 +213,31 @@ describe("LINUX_MOUNT_SETUP_SCRIPT with stub mount and setpriv (a simulation of 
 
   it("refuses to run the command when a read-only remount fails, instead of leaving the path writable (exit 125)", async () => {
     const h = await harness();
-    const result = run(h, { STUB_MOUNT_FAIL: `-o remount,bind,ro -- ${h.ro} ${h.ro}` }, { ro: [h.ro], hidden: [] });
+    const result = run(h, { STUB_MOUNT_FAIL: `-o remount,bind,ro -- ${h.ro}` }, { ro: [h.ro], hidden: [] });
     expect(result.status).toBe(125);
     expect(result.stdout).toBe("");
+  });
+  it("names the path twice when mount does not find it by its path alone (an older busybox and a space)", async () => {
+    const h = await harness();
+    const ro = path.join(h.dir, "git dir");
+    await mkdir(ro);
+    const once = `mount -o remount,bind,ro -- ${ro}`;
+    await writeFile(h.mount, `#!/bin/sh\necho "mount $*" >> "${h.log}"\n[ "mount $*" != "${once}" ] || exit 1\n`);
+    // The fixture writes the space as mountinfo does.
+    const result = run(h, {}, { ro: [ro], hidden: [] });
+    expect(result.status, String(result.stderr)).toBe(0);
+    expect((await readFile(h.log, "utf8")).split("\n")).toEqual(expect.arrayContaining([once, `${once} ${ro}`]));
+  });
+  it("refuses when the remount says it worked and the mount is still writable, for a protected path and for a hidden file (exit 125)", async () => {
+    const h = await harness();
+    const file = path.join(h.dir, ".npmrc");
+    await writeFile(file, "FIXTURE\n");
+    for (const paths of [{ ro: [h.ro], hidden: [] }, { ro: [], hidden: [file] }]) {
+      const result = run(h, {}, paths, "rw,relatime");
+      expect(result.status).toBe(125);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toMatch(/is not (read-only after the remount|hidden read-only)/u);
+    }
   });
 
   it("refuses a path that became a symlink after the plan was made (exit 125)", async () => {
@@ -265,14 +289,19 @@ describe("LocalSandbox on Linux: what the report says when the mount namespace c
 });
 
 // Live: a real kernel mount namespace. Needs unprivileged user namespaces (Ubuntu 24.04: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0).
-const live = LINUX && probeLinuxMountConfinement().ok;
+const probe = probeLinuxMountConfinement();
+const live = LINUX && probe.ok;
+if (!probe.ok) process.stdout.write(`SKIPPED (${probe.reason}): the live mount namespace tests\n`);
+/** The credential stores that are files: each is hidden by `/dev/null`, whose own mount (`/dev`) is nosuid and often noexec. */
+const HOME_SECRET_FILES = [".npmrc", ".netrc", ".git-credentials", ".pypirc", ".docker/config.json"] as const;
 describe.skipIf(!live)("live: a command in the mount namespace", () => {
   let root: string;
   let home: string;
   const savedHome = process.env.HOME;
   beforeEach(async () => {
     root = await scratch("omega-linuxns-live-");
-    home = await scratch("omega-linuxns-livehome-");
+    // Not under /tmp: the sandbox puts an empty directory there, so a test would find nothing in this home for the wrong reason.
+    home = await scratch("omega-linuxns-livehome-", "/var/tmp");
     await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
     await writeFile(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
     await mkdir(path.join(home, ".ssh"));
@@ -326,12 +355,54 @@ describe.skipIf(!live)("live: a command in the mount namespace", () => {
     expect(result.stdout).toBe("");
   });
 
+  for (const files of [...HOME_SECRET_FILES.map((file) => [file]), [...HOME_SECRET_FILES]]) {
+    it(`a command runs with ~/${files.join(", ~/")} in the home, and can neither read nor write it`, async () => {
+      for (const file of files) {
+        await mkdir(path.dirname(path.join(home, file)), { recursive: true });
+        await writeFile(path.join(home, file), "FIXTURE-TOKEN\n");
+      }
+      const result = await runScript(`${files.map((file) => readAndWrite(path.join(home, file))).join("")}echo ran\n`);
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stdout).toBe("ran\n");
+      for (const file of files) expect(await readFile(path.join(home, file), "utf8")).toBe("FIXTURE-TOKEN\n");
+    });
+  }
+  // The mount is made in an outer user namespace, so its flags are locked for the sandbox's own, as the host's are.
+  it.each([
+    ["a Git project", "nosuid,nodev", [], ""],
+    ["a Git project that /etc/fstab gives to a disk that is not there", "nosuid,nodev", [], "UUID=00000000-dead-beef-0000-000000000000 GIT ext4 defaults 0 0"],
+    ["a Git project that is the source of a bind in /etc/fstab", "nosuid,nodev", [], "GIT /omega-elsewhere none bind 0 0"],
+    ["a Git project and a home with credential files", "nosuid,nodev,noexec,noatime", HOME_SECRET_FILES, ""]
+  ] as const)("the same for %s, on a %s mount", async (_what, flags, files, fstab) => {
+    const disk = await scratch("omega-linuxns-flags-");
+    const git = path.join(disk, "work space", ".git");
+    const table = path.join(await scratch("omega-linuxns-fstab-"), "fstab");
+    await writeFile(table, `${fstab.replace("GIT", mountinfoEscape(git))}\n`);
+    const secrets = [...files, ".ssh/id_rsa"];
+    const wrapped = linuxMountCommand(
+      undefined, { readOnly: [git], hidden: [path.join(disk, ".ssh"), ...files.map((file) => path.join(disk, file))], skipped: [] }, probe as Extract<typeof probe, { ok: true }>, "/bin/sh",
+      ["-c", `${secrets.map((file) => readAndWrite(path.join(disk, file))).join("")}{ echo y > "${git}/HEAD"; } 2>/dev/null; cat "${git}/HEAD"; echo ran`], {}
+    );
+    const setup = [
+      ...(fstab === "" ? [] : [`mount --bind -- "$2" /etc/fstab || exit 89`]),
+      `mount -t tmpfs -o ${flags} tmpfs "$1" && cd "$1" && mkdir -p .ssh .docker "work space/.git" && echo main > "work space/.git/HEAD" || exit 90`,
+      `for f in ${secrets.join(" ")}; do echo FIXTURE-TOKEN > "$f"; done; shift 2; "$@"; code=$?`,
+      `for f in ${secrets.join(" ")}; do [ "$(cat "$f")" = FIXTURE-TOKEN ] || exit 91; done; exit $code`
+    ].join("\n");
+    const ran = spawnSync((probe as { unshare: string }).unshare, ["--user", "--map-root-user", "--mount", "/bin/sh", "-c", setup, "sh", disk, table, wrapped.command, ...wrapped.args], { encoding: "utf8", timeout: 20_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(ran.stdout).toBe("main\nran\n");
+  });
   it("the host's own files are unchanged afterwards", async () => {
     await runScript("echo x > .git/HEAD || true\n");
     expect(await readFile(path.join(home, ".ssh", "id_rsa"), "utf8")).toBe("FIXTURE-PRIVATE-KEY\n");
   });
 });
 
+/** Shell lines that print what a file holds and try to change it, saying nothing when both fail. */
+function readAndWrite(file: string): string {
+  return `cat "${file}" 2>/dev/null; { echo changed > "${file}"; } 2>/dev/null; cat "${file}" 2>/dev/null; rm -f "${file}" 2>/dev/null\n`;
+}
 async function realpathOf(target: string): Promise<string> {
   const { realpath } = await import("node:fs/promises");
   return realpath(target);
