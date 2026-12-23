@@ -22,7 +22,7 @@
  * On settle the component unmounts and the transcript renders the FULL message — nothing is lost.
  */
 import { receiptCellWidth } from "./receipt-layout.js";
-import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, unwrapMarkdownFence } from "./markdown-format.js";
+import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence } from "./markdown-format.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
 /** Terminal rows the live block may never go below: header + a body row + its note. */
@@ -144,6 +144,19 @@ function inlineMathPlain(text: string): string {
   return splitInlineMath(text).map((seg) => (seg.kind === "math" ? seg.value : inlinePlain(seg.value))).join("");
 }
 
+/** Rows a line paints: its prose wrapped to `width`, each picture on one row of its own. */
+function lineRowCount(text: string, width: number, plain: (text: string) => string, prefix = ""): number {
+  const segments = splitPictures(text, width);
+  if (segments === undefined) return textRowCount(prefix + plain(text), width);
+  return segments.reduce((sum, segment) => sum + (segment.kind === "picture" ? 1 : textRowCount(prefix + plain(segment.text), width)), 0);
+}
+
+/** A source line as plain text, each picture on a line of its own. */
+function plainLine(text: string, width: number): string {
+  return splitPictures(text, width)?.map((segment) => segment.kind === "picture" ? segment.text : inlineMathPlain(segment.text)).join("\n")
+    ?? inlineMathPlain(text);
+}
+
 export interface MarkdownBlock {
   /** First source line (inclusive) and the line after the block. */
   readonly start: number;
@@ -209,11 +222,11 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     const quote = heading === null ? line.match(QUOTE_RE) : null;
     const item = heading === null && quote === null && !isThematicBreak(line) ? parseListItem(line) : null;
     let rows: number;
-    if (heading !== null) rows = textRowCount(inlineMathPlain(heading[2] ?? ""), width);
-    else if (quote !== null) rows = textRowCount(`│ ${inlineMathPlain(quote[1] ?? "")}`, width);
+    if (heading !== null) rows = lineRowCount(heading[2] ?? "", width, inlineMathPlain);
+    else if (quote !== null) rows = lineRowCount(quote[1] ?? "", width, inlineMathPlain, "│ ");
     else if (isThematicBreak(line)) rows = 1;
-    else if (item !== null) rows = textRowCount(inlinePlain(item.text), width - item.indent - receiptCellWidth(item.marker));
-    else rows = textRowCount(inlineMathPlain(line), width);
+    else if (item !== null) rows = lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlinePlain);
+    else rows = lineRowCount(line, width, inlineMathPlain);
     blocks.push({ start, end: i + 1, rows });
     i += 1;
   }
@@ -292,7 +305,7 @@ export function fitLiveBody(input: LiveBodyInput): LiveBodyFit {
       hidden += block.end - block.start - body.length - (closed ? 1 : 0);
       room -= 2 + langRows + body.length;
     } else if (firstKept === lines.length && pending.length === 0) {
-      const wrapped = wrapTextRows(lines.slice(block.start, block.end).map(inlineMathPlain).join("\n"), input.width);
+      const wrapped = wrapTextRows(lines.slice(block.start, block.end).map((source) => plainLine(source, input.width)).join("\n"), input.width);
       tailRows = wrapped.slice(-room);
       hidden += wrapped.length - tailRows.length;
     } else {

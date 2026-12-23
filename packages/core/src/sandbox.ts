@@ -8129,7 +8129,7 @@ function requiredLinuxMountRefusal(shell: SandboxShellConfinement): Error | unde
   if (shell.mechanism !== "linux-landlock") return undefined;
   const probe = probeLinuxMountConfinement();
   if (probe.ok) return undefined;
-  return sandboxShellConfinementUnavailableError({ ...shell, inactiveReason: `Landlock is active, but the Linux mount namespace it needs is unavailable (${probe.reason}).` });
+  return sandboxShellConfinementUnavailableError({ ...shell, inactiveReason: `Landlock is active, but the Linux mount namespace it needs is unavailable (${probe.reason}). A program that set confineShell: "required" itself can set confineShell: "auto" instead; OMEGA_SHELL_CONFINEMENT does not change that option.` });
 }
 
 /**

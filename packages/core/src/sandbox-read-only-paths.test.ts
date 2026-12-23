@@ -693,6 +693,7 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
       const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
       expect(result).toBeUndefined();
       expect((error as Error).message).toContain("Linux mount namespace it needs is unavailable (test: no user namespace here)");
+      expect((error as Error).message).toContain('A program that set confineShell: "required" itself can set confineShell: "auto" instead');
       expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
       expect((await sandbox.inspectCommand(bash("true"))).refusal).toContain("Sandbox shell confinement is required but unavailable");
     } finally {
