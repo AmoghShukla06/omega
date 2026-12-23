@@ -460,7 +460,7 @@ export function setSandboxEgressNamespaceProbeForTests(probe: SandboxEgressNames
  * ending kills everything in it. Frames: type u8 (1 open, 2 data, 3 close), connection id u32, length u32, payload.
  */
 export const LINUX_EGRESS_BRIDGE_SOURCE = [
-  // The signal handlers come first: a signal before the command exists ends the bridge, and the command does not start.
+  // The signal handlers come first, so that a signal between here and the command's start ends the bridge or reaches the command.
   '"use strict"; let child; for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => { if (child === undefined) process.exit(128 + constants.signals[signal]); child.kill(signal); });',
   'const { spawn } = require("node:child_process");',
   'const { constants } = require("node:os");',
