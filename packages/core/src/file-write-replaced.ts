@@ -133,3 +133,23 @@ export function replacedFields(before: FileBeforeWrite, content: string): JsonOb
     ? { unchanged: true }
     : { replaced: true, previousBytes: before.bytes.byteLength };
 }
+
+/** Files under this many bytes are rewritten freely: losing one costs little, and small files are often rewritten whole. */
+const SHRINK_GUARD_MIN_BYTES = 4_096;
+
+/**
+ * Why a write that would delete most of a file is refused, or undefined to let it run. A model that means to add a
+ * block to a file and sends only the block would replace the whole file with it; `overwrite: true` says the shrink
+ * is meant. Only a file whose bytes were read is judged: a file that could not be read gives no size to compare.
+ */
+export function shrinkRefusal(filePath: string, before: FileBeforeWrite, content: string | Uint8Array): string | undefined {
+  if (before.state !== "read" || before.bytes.byteLength < SHRINK_GUARD_MIN_BYTES) return undefined;
+  const previous = before.bytes.byteLength;
+  const next = Buffer.byteLength(content);
+  if (next * 2 >= previous) return undefined;
+  return (
+    `Not written: ${filePath} has ${previous} bytes and this content has ${next}, so writing it would delete most ` +
+    `of the file. file_write replaces the whole file. To change or add part of it, edit it in place (edit_file). ` +
+    `To replace the whole file on purpose, call file_write again with overwrite: true.`
+  );
+}

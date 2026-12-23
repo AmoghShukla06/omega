@@ -223,7 +223,7 @@ The test checks the run's two model calls: the extra one its recall makes, then 
 
 <details><summary>Source</summary>
 
-The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:215-254`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:11144`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6243-6264`, `packages/memory/src/stores/memory.ts:5998-6004`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:10283-10285`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:10162-10164`, `packages/core/src/runtime.ts:10198`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:13224-13229`, `packages/memory/src/stores/memory.ts:16071-16074`).
+The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:215-254`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:11159`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6243-6264`, `packages/memory/src/stores/memory.ts:5998-6004`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:10298-10300`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:10177-10179`, `packages/core/src/runtime.ts:10213`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:13224-13229`, `packages/memory/src/stores/memory.ts:16071-16074`).
 
 </details>
 
@@ -388,7 +388,7 @@ The tool returns each passage with a readable source, so the model cites that in
 
 <details><summary>Source</summary>
 
-The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId` (`packages/core/src/types.ts:1701-1728`). With no memory policy, no recall search runs (`packages/core/src/contexts.ts:181-186`).
+The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId` (`packages/core/src/types.ts:1707-1734`). With no memory policy, no recall search runs (`packages/core/src/contexts.ts:181-186`).
 
 </details>
 

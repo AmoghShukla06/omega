@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5159,
+    "filesScanned": 5163,
     "variables": 665,
     "documented": 529,
     "undocumented": 136,
@@ -116,12 +116,12 @@
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_CHAT_BUDGET_EXCEEDED": [
-      "packages/cli/src/chat-command.ts:2390",
+      "packages/cli/src/chat-command.ts:2393",
       "packages/cli/src/chat/hard-budget.ts:16",
       "packages/cli/src/chat/hard-budget.ts:44"
     ],
     "OMEGA_CHAT_BUDGET_UNPRICED_ROUTE": [
-      "packages/cli/src/chat-command.ts:924"
+      "packages/cli/src/chat-command.ts:925"
     ],
     "OMEGA_CHAT_START_RELEASE": [
       "packages/studio/src/chat/send.ts:78"
@@ -209,7 +209,7 @@
       "packages/cli/src/hub/registry/client.ts:130"
     ],
     "OMEGA_INPUT_JSONL_INVALID": [
-      "packages/cli/src/chat-command.ts:2423"
+      "packages/cli/src/chat-command.ts:2426"
     ],
     "OMEGA_JUDGE_NO_OUTPUT": [
       "packages/memory/src/eval/judge.ts:50"
@@ -232,7 +232,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11757"
+      "packages/core/src/runtime.ts:11772"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:92"
@@ -267,7 +267,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:316",
       "packages/core/src/runtime-middleware.ts:349",
-      "packages/core/src/runtime.ts:4699"
+      "packages/core/src/runtime.ts:4709"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -298,7 +298,7 @@
       "packages/cli/src/output-mask-stream.ts:2129"
     ],
     "OMEGA_OUTPUT_SCHEMA_MISMATCH": [
-      "packages/cli/src/chat-command.ts:3424"
+      "packages/cli/src/chat-command.ts:3432"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
       "packages/core/src/runtime.ts:997"
@@ -339,7 +339,7 @@
       "packages/core/src/sandbox-linux-mount-confinement.ts:1823"
     ],
     "OMEGA_SANDBOX_IGNORED_PATHS_UNLISTED": [
-      "packages/core/src/sandbox.ts:444"
+      "packages/core/src/sandbox.ts:445"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:200"
@@ -547,7 +547,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:1018",
       "packages/core/src/runtime-middleware.ts:316",
       "packages/core/src/runtime-middleware.ts:347",
-      "packages/core/src/runtime.ts:4638"
+      "packages/core/src/runtime.ts:4648"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -566,7 +566,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:6010"
+      "packages/core/src/runtime.ts:6020"
     ],
     "PPLX_API_KEY": [
       "packages/agent-server/src/acp-server.ts:842",
@@ -3039,8 +3039,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:514"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:1064",
-        "packages/cli/src/chat-command.ts:3489",
+        "packages/cli/src/chat-command.ts:1065",
+        "packages/cli/src/chat-command.ts:3497",
         "packages/cli/src/chat/managed-settings.ts:857",
         "packages/sandbox-hosted-provider/src/omega.ts:43"
       ],
@@ -3798,7 +3798,7 @@
         "packages/cli/src/chat/gateway-billed-cost.ts:582"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:754"
+        "packages/cli/src/chat-command.ts:755"
       ],
       "literals": []
     },
@@ -4784,7 +4784,7 @@
         "packages/agent-server/src/acp-server.ts:878",
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
-        "packages/cli/src/chat-command.ts:1626",
+        "packages/cli/src/chat-command.ts:1627",
         "packages/cli/src/chat/approval-gate.ts:1708",
         "packages/cli/src/chat/sandbox-policy.ts:57",
         "packages/cli/src/chat/skill-files.ts:161",
@@ -5214,7 +5214,7 @@
         "packages/core/src/pid-budget-controller.ts:177"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:755"
+        "packages/cli/src/chat-command.ts:756"
       ],
       "literals": []
     },
@@ -5465,7 +5465,7 @@
         "packages/core/src/framework.ts:4395"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:754"
+        "packages/cli/src/chat-command.ts:755"
       ],
       "literals": []
     },
@@ -5543,7 +5543,7 @@
         "packages/cli/src/backend-provider.ts:89",
         "packages/cli/src/chat/clth-fusion-runner.ts:232",
         "packages/cli/src/chat/gateway-billed-cost.ts:630",
-        "packages/cli/src/chat/retry-policy.ts:57",
+        "packages/cli/src/chat/retry-policy.ts:58",
         "packages/cli/src/cli-main.ts:12007",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
@@ -6529,7 +6529,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat-command.ts:1092",
+        "packages/cli/src/chat-command.ts:1093",
         "packages/cli/src/cli-main.ts:1673"
       ],
       "named": [],
@@ -8482,8 +8482,8 @@
         "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:1634",
-        "packages/cli/src/chat-command.ts:1650",
+        "packages/cli/src/chat-command.ts:1635",
+        "packages/cli/src/chat-command.ts:1651",
         "packages/core/src/default-trace-sink.ts:122"
       ],
       "literals": []

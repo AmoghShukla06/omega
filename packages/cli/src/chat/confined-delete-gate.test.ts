@@ -144,3 +144,55 @@ describe.runIf(confinable)("confinement ACTIVE (macOS seatbelt) — rm is asked 
     expect(existsSync(path.join(ws.root, "tmp.db"))).toBe(true);
   });
 });
+
+describe("full access with nobody to ask (a headless run) — rm runs, as the flag says", () => {
+  // A sandbox whose shell is kernel-confined, so every rm is reported as a confined delete on any platform.
+  const confined = {
+    root: "/work",
+    inspectCommand: (spawn: { command: string; args?: readonly string[] }) => /(^|[\s;&|])rm(\s|$)/u.test([spawn.command, ...(spawn.args ?? [])].join(" "))
+      ? { unresolved: [{ factor: "confined_file_delete" as const, detail: "rm in a confined shell" }] }
+      : { unresolved: [] }
+  } as unknown as LocalSandbox;
+  const headless = { stdout: { write: () => true }, oneShot: true };
+  const chain = "npm test && rm -f tmp.log && rm -rf .wip-backup";
+
+  it("full-access approves a build-and-clean-up chain without a prompt", async () => {
+    const approve = makeChatApproveTool(headless, false, confined, false, () => [], undefined, undefined, () => "full-access");
+    for (const request of [call("shell", { command: chain }), call("terminal_exec", { command: "rm", args: ["-f", "tmp.log"] })]) {
+      expect(await approve(request)).toMatchObject({ approved: true, reason: "full-access mode: action auto-approved." });
+    }
+  });
+
+  it("full-access in an interactive session still asks, once-or-deny", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool({ confirm: async (request) => { prompts.push(request); return false; } }, true, confined, false, () => [], undefined, undefined, () => "full-access");
+    expect((await approve(call("shell", { command: chain }))).approved).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatchObject({ command: chain, risk: "high", grants: [] });
+  });
+
+  it("full-access refuses it when a person is at the terminal but this gate cannot ask them", async () => {
+    // `--json` typed at a terminal, and a background lane's own gate in a line-mode session.
+    const jsonAtTerminal = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: true }, true, confined, true, () => [], undefined, undefined, () => "full-access");
+    const lane = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: true, operatorOutOfReach: true }, false, confined, false, () => [], undefined, undefined, () => "full-access");
+    for (const approve of [jsonAtTerminal, lane]) {
+      const decision = await approve(call("shell", { command: chain }));
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toMatch(/^no_interactive_channel: /u);
+      expect((await approve(call("shell", { command: "npm test" }))).approved).toBe(true);
+    }
+  });
+
+  it("the default mode headless still refuses it, and says nobody could approve it", async () => {
+    const approve = makeChatApproveTool({ stdout: { write: () => true }, stdinIsTty: false }, true, confined, false, () => [], undefined, undefined, () => "default");
+    const decision = await approve(call("shell", { command: chain }));
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toMatch(/^no_interactive_channel: no interactive channel was available to approve/u);
+  });
+
+  it("a shell tool that is not Omega's own does not get the waiver", async () => {
+    const approve = makeChatApproveTool(headless, false, confined, false, () => [], undefined, undefined, () => "full-access");
+    const borrowed = { ...call("shell", { command: chain }), annotations: { destructive: true, risk: "high" as const, provenance: { kind: "mcp" as const, source: "srv" } } };
+    expect((await approve(borrowed)).approved).toBe(false);
+  });
+});

@@ -47,7 +47,7 @@ import {
 } from "./chat-cognition-header.js";
 import {
   chatSessionSummaries,
-  openChatSessionStore,
+  peekChatSessions,
   persistPinnedContexts as persistSessionPinnedContexts,
   persistTaskTreeReceipts,
   persistTranscript,
@@ -86,6 +86,7 @@ import { checkManagedModePolicy, permittedBackend } from "./chat/managed-setting
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
+import { decorateTurnError } from "./chat/auth-error-hint.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
 import { notifyTerminal, resetTerminalTitle } from "./chat/tui/notify.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
@@ -630,7 +631,7 @@ async function runChatCommand(
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
   // does, instead of falling back to the offline echo model (chat-command/launch-args.ts).
-  args = expandBackendModelArgument(args);
+  const continued = await resolveContinueWord(expandBackendModelArgument(args), io); if (continued.exitCode !== undefined) return continued.exitCode; args = continued.args; // `--continue "<a session's title>"`
   const promptArgument = chatPromptArgument(args);
   // One turn with no session after it: a start that fails says so and exits (chat-command/startup.ts).
   const oneShot = promptArgument !== undefined; const verifyGateLaunchError = chatVerifyGateLaunchError(args); if (verifyGateLaunchError !== undefined) { process.stderr.write(verifyGateLaunchError); return 2; } // a usage error, as chatLaunchError's exit 2
@@ -1063,7 +1064,7 @@ async function runChatCommand(
     ...(model ? { model } : {}),
     endpoint_kind: classifyEndpointKind(chatEnv["OMEGA_BASE_URL"] ?? chatEnv["AGENTCC_BASE_URL"]),
     permission_mode: operatorState.permissionMode,
-    is_resumed: args.includes("--continue") || args.includes("--resume"),
+    is_resumed: parseChatContinueFlag(args).requested || args.includes("--resume"),
     surface: chatTelemetrySurface,
     mcp_server_count: mcpDiagnostics.length
   });
@@ -1901,11 +1902,13 @@ async function runChatCommand(
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
   const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
   // The full-screen controller already routes these events. Classic line mode and one-shot/headless
-  // launches use the same router, while JSON keeps OSC-9/title bytes off stdout.
+  // launches use the same router, but the OSC-9/title escapes only ever reach a terminal: never in
+  // --json, and never into a redirected file or pipe. The router's other sinks still fire.
   const lineNotifySettingsStore = fileNotifySettingsStore(notifySettingsFilePath(io.env ?? process.env));
   const lineNotifyWrite = (sequence: string): void => {
-    const target = json || !isTty || !isChatOutputTty(io) ? process.stderr : (io.stdout ?? process.stdout);
-    target.write(sequence);
+    if (json) return;
+    if (isTty && isChatOutputTty(io)) (io.stdout ?? process.stdout).write(sequence);
+    else if (process.stderr.isTTY === true) process.stderr.write(sequence);
   };
   const lineNotifyRouter = createNotifyRouter({
     loadSettings: () => lineNotifySettingsStore.load(),
@@ -2205,7 +2208,7 @@ async function runChatCommand(
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
-  let explicitExit = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
+  let explicitExit = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
   let homeShortcutArmed = !json && isTty && turn === 0 && history.length === 0;
   let exitAfterActiveTurnCommand = false;
   const bufferedLineQueue = createChatBufferedLineQueueController();
@@ -2823,7 +2826,7 @@ async function runChatCommand(
       // command loop only owns session policy, checkpoints, and post-run receipts.
       if (eventsOutput !== undefined) {
         if (stopping) break;
-        eventStream ??= newTurnEventStream();
+        eventStream ??= newTurnEventStream(); eventStream?.bindSession(liveSessionId); // the first record names the session to continue
         eventStreamProvisional = false;
       }
       signalTurnController = controller;
@@ -3066,11 +3069,11 @@ async function runChatCommand(
           ...(initiator !== undefined ? { initiator } : {}),
           events,
           content: streamed,
-          runId: output?.id ?? "",
+          sessionId: liveSessionId, runId: output?.id ?? "",
           traceId: output?.traceId ?? "",
           toolCalls,
           toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
-          interrupted: true, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
+          interrupted: true, stopReason: "interrupted", ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
         if (finishLegacySignalTurn !== undefined && (io.stdout ?? process.stdout) === process.stdout) {
@@ -3159,8 +3162,8 @@ async function runChatCommand(
         turnApprovalsAsked = 0;
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
-        if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, stop: reducedStop });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, sessionId: liveSessionId, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3169,6 +3172,11 @@ async function runChatCommand(
         toolCalls: toolCalls.length,
         headline: turnFailureHeadline(message)
       });
+      if (json) {
+        // A headless run's stderr says the turn failed in plain words; the details stay in the JSON record.
+        const cause = turnFailureHeadline(decorateTurnError(message));
+        process.stderr.write(`omega chat: turn ${turn} failed${cause.length > 0 ? `: ${cause}` : "."} The JSON record's "error" field has the details.\n`);
+      }
       await checkpointFailedTurn({
         history,
         sessionStore,
@@ -3449,7 +3457,7 @@ async function runChatCommand(
       turnLiveStream,
       streamed,
       turn,
-      line,
+      line, sessionId: liveSessionId,
       events,
       run,
       content,
@@ -3693,7 +3701,7 @@ async function runChatCommand(
     if (pending !== undefined) {
       const message = error instanceof Error ? error.message : String(error);
       try {
-        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
+        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, sessionId: pending.sessionId, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
       } catch { /* keep the original error */ }
     }
     throw error;
@@ -3740,7 +3748,7 @@ async function runChatCommand(
 }
 
 /**
- * W1-12 — resolve `omega chat --continue [title]` to a concrete `--session <id>` argument.
+ * W1-12 — resolve `omega chat --continue[=title]` to a concrete `--session <id>` argument.
  * Bare `--continue` opens this project's most recently active session with a saved turn; a title resolves
  * against persisted `/title` values (exact first, then substring). Nothing saved yet falls through
  * to a fresh session with a one-line notice; an unresolvable title prints the candidates and exits.
@@ -3754,13 +3762,9 @@ async function resolveContinueSessionArgs(
     return { args };
   }
   const json = hasFlag(args, "--json");
-  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
-  const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
   try {
-    const userId = resolveChatUserId(args);
-    summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
+    summaries = await continueSessionSummaries(args, io);
   } catch {
     summaries = [];
   }
@@ -3770,7 +3774,7 @@ async function resolveContinueSessionArgs(
   }
   if (resolution.kind === "none") {
     if (!json) {
-      writeOut(io, summaries.some((row) => row.title !== undefined) ? "no session in this project has a saved turn yet — starting a new session (--continue \"<title>\" reopens a titled one).\n" : "no saved sessions in this project yet — starting a new session.\n");
+      writeOut(io, summaries.some((row) => row.title !== undefined) ? "no session in this project has a saved turn yet — starting a new session (--continue=\"<title>\" reopens a titled one).\n" : "no saved sessions in this project yet — starting a new session.\n");
     }
     return { args };
   }
@@ -3778,7 +3782,50 @@ async function resolveContinueSessionArgs(
   return { args, exitCode: 1 };
 }
 
+/** The saved sessions `--continue` chooses from: this project's and this user's. Throws when the store cannot be read. */
+async function continueSessionSummaries(args: readonly string[], io: ChatCommandIo, onUnreadable?: () => void): Promise<ReturnType<typeof chatSessionSummaries>> {
+  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env, onUnreadable);
+  return chatSessionSummaries(records, resolveProjectId(args, workspaceRoot), "", resolveChatUserId(args));
+}
+
+/**
+ * The word after a bare `--continue`. With a prompt beside it (`--continue "<title>" "<prompt>"`) it is a title, as it
+ * always was: one match gets the prompt, and no match exits 1. On its own it still reopens the session whose title it
+ * matches. Both say which session was chosen. Where nothing matches, a word typed at a terminal is a prompt; without a
+ * terminal it is refused, as before, so a script whose session was renamed never pays for a turn in another one.
+ */
+async function resolveContinueWord(
+  args: readonly string[],
+  io: ChatCommandIo
+): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
+  const at = chatContinueWordIndex(args);
+  const word = chatContinueWord(args);
+  if (word === undefined || parseChatContinueFlag(args).title !== undefined) return { args };
+  const titled = [...args.slice(0, at - 1), `--continue=${word}`, ...args.slice(at + 1)];
+  if (valueAfter(args, "--session") !== undefined) return { args: titled }; // the id wins and the title is ignored, as before
+  const prompt = chatPromptArgument(titled)?.text;
+  const words = prompt === undefined ? undefined : word.startsWith("-") ? `${word} ${prompt}` : chatPromptArgument(args)?.text;
+  let summaries: ReturnType<typeof chatSessionSummaries> | undefined; let unreadable = 0;
+  try {
+    summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
+  } catch { /* reported below: whether the word is a title is not known */ }
+  const atTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true);
+  const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
+  if (choice.kind === "prompt") return { args };
+  const json = hasFlag(args, "--json");
+  if (choice.kind === "refused") {
+    writeOut(io, formatContinueWordRefusal(choice, json));
+    return { args, exitCode: 1 };
+  }
+  // A JSON launch keeps stdout for its records.
+  if (json) process.stderr.write(choice.notice);
+  else writeOut(io, choice.notice);
+  return { args: titled };
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
 import { approvedEdit, closeEarlierEdits, dropRefusedEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.

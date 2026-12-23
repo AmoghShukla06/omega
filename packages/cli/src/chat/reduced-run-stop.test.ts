@@ -258,7 +258,7 @@ async function* lines(...values: string[]): AsyncIterable<string> {
 function expectStoppedAtCommand(run: ChatRun): void {
   expect(run.exitCode).toBe(1);
   expect(run.records).toHaveLength(1);
-  expect(run.records[0]).toMatchObject({ stopped: { code: REDUCED_DIRECTORY_STOPPED_CODE, tool: "terminal_exec", kind: "command" } });
+  expect(run.records[0]).toMatchObject({ stopReason: "failed", sessionId: expect.stringMatching(/./u), stopped: { code: REDUCED_DIRECTORY_STOPPED_CODE, tool: "terminal_exec", kind: "command" } });
   expect(String(run.records[0]?.error)).toContain(TRUST_COMMAND);
   expect(run.records[0]?.toolResults).toBeUndefined();
   expect(run.out).not.toContain("FINAL ANSWER");

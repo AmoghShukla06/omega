@@ -34945,6 +34945,7 @@ export type FileEditOutcome = {
     readonly updated: string;
     readonly applied: readonly AppliedFileEdit[];
     readonly editRanges?: readonly (readonly [number, number, number, number])[];
+    readonly skipped?: readonly number[];
 } | {
     readonly ok: false;
     readonly error: string;
@@ -102915,6 +102916,7 @@ export interface VerifyGatePolicy {
     invokesEntryPoint(call: ToolCall): boolean;
     onMutation?(call: ToolCall): void;
     onRejected?(report: VerifyGateReport): void;
+    readOnlyCall?(call: ToolCall): boolean;
     testsRan?(call: ToolCall, result: ToolResult): boolean;
 }
 

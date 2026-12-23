@@ -113,6 +113,9 @@ interface Frame {
   readonly positional: readonly string[] | undefined;
 }
 
+/** Shells that read a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
+export const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
+
 /** Whether `shell` reads a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
 const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsLinesLikeBash(shell);
 

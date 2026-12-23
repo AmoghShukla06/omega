@@ -216,14 +216,14 @@ export function renderReducedRunStop(input: {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly turn: number;
-  readonly line: string;
+  readonly line: string; readonly sessionId: string;
   readonly stop: ReducedDirectoryRunStopped;
 }): void {
   if (input.json) {
-    const record: Pick<ChatTurnRecord, "turn" | "input"> & { readonly error: string; readonly stopped: Record<string, string> } = {
+    const record: Pick<ChatTurnRecord, "turn" | "input" | "sessionId" | "stopReason"> & { readonly error: string; readonly stopped: Record<string, string> } = {
       turn: input.turn,
-      input: input.line,
-      error: input.stop.message,
+      input: input.line, sessionId: input.sessionId,
+      error: input.stop.message, stopReason: "failed",
       stopped: { code: input.stop.code, tool: input.stop.toolName, kind: input.stop.kind, directory: input.stop.directory }
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);

@@ -8,7 +8,7 @@ Synopsis, subcommands, flags, examples and exit codes of `omega chat`.
 
 <!-- verified-by: packages/cli/src/chat/help-text.test.ts -->
 ```text
-omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue [title]]
+omega chat [--backend <backend>] [--model <model>] [--session <id> | --continue[=title]]
            [--workspace <dir>] [--project <id>] [--memory-store <path>] [--session-store <path>]
            [--no-learning | --learning on|off] [--json] [--tui | --no-tui | --classic] [--fullscreen]
 omega chat [options] "<prompt>"   run one turn and exit; with --json, print its JSON record

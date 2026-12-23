@@ -7,7 +7,7 @@
       "examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130": [{ "text": "test(\"variation: a classifier names the category, and the decision step routes on its answer\", async (t) => {", "sha": "d2053ab44443" }],
       "examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:91-97": [{ "text": "test(\"an app with no provider for the agents' model fails the run at the first specialist\", async () => {", "sha": "733fa93466f4" }],
       "packages/core/src/agent-contract.ts:1007-1014": [{ "text": "} catch {", "sha": "a120da29656a" }],
-      "packages/core/src/types.ts:1108-1113": [{ "text": "/**", "sha": "fbdd195b02c7" }],
+      "packages/core/src/types.ts:1114-1119": [{ "text": "/**", "sha": "fbdd195b02c7" }],
       "packages/core/src/workflow-scheduling.ts:114-195": [{ "text": "export function evaluateCondition(condition: AgentWorkflowCondition, output: JsonValue | ContentPart[] | null): boolean {", "sha": "36f458885111" }, { "text": "export function evaluateCondition(condition: AgentWorkflowCondition, output: JsonValue | ContentPart[] | null): boolean {", "sha": "36f458885111" }],
       "packages/core/src/workflow-scheduling.ts:90-104": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "54db11b02660" }],
       "packages/core/src/workflow-scheduling.ts:90-112": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "b9aec077a65f" }],

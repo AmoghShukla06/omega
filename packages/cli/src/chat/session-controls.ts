@@ -32,7 +32,7 @@ import {
 import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
-import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { ChatSessionStoreV2, peekChatSessionRecords, type ChatSessionRecordLookup } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -951,6 +951,19 @@ export function openChatSessionStore(
   env: NodeJS.ProcessEnv = process.env
 ): DurableRunStore {
   return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
+}
+
+/**
+ * The saved sessions of this workspace for callers that only look (tab completion, `--continue`,
+ * pickers, exports). Unlike `openChatSessionStore(...).list()` it never creates `.omega/`, takes
+ * the store lock or migrates: a folder with no store reads as empty and stays untouched.
+ */
+export function peekChatSessions(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env, onUnreadable?: () => void
+): Promise<DurableRunRecord[]> {
+  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env), onUnreadable);
 }
 
 /** Usage reported by a remote session, when the server includes it in a list or detail response. */

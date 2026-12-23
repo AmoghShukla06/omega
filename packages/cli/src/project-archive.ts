@@ -3,8 +3,7 @@ import path from "node:path";
 import { isDurableRunRecord, type DurableRunRecord, type JsonObject } from "@omega/core";
 import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-values.js";
 import { projectChatConfigPath } from "./chat/config.js";
-import { openChatSessionStore, resolveSessionStorePath } from "./chat/session-controls.js";
-import { chatSessionStoreV2Root } from "./chat/session-store-v2.js";
+import { peekChatSessions } from "./chat/session-controls.js";
 import { regExpTest } from "./own-fields.js";
 
 export const PROJECT_ARCHIVE_PROTOCOL = "omega-project-snapshot/v1" as const;
@@ -229,11 +228,7 @@ async function readProjectConfig(
 }
 
 async function readSessions(root: string): Promise<DurableRunRecord[]> {
-  const legacy = resolveSessionStorePath([], root);
-  const v2 = chatSessionStoreV2Root(legacy);
-  if (!(await exists(legacy)) && !(await exists(v2))) return [];
-  const store = openChatSessionStore([], root, { notify: () => undefined });
-  return store.list();
+  return peekChatSessions([], root);
 }
 
 export async function exportProjectArchive(

@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -129,6 +131,17 @@ describe("completionsCommand — dynamic --continue session titles", () => {
     expect(code).toBe(0);
     expect(out).toBe("");
     expect(err).toBe("");
+  });
+
+  it("never creates a session store in the folder TAB is pressed in", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-completions-continue-"));
+    try {
+      const { out, err, code } = await run(["__continue", "--workspace", workspace]);
+      expect({ out, err, code }).toEqual({ out: "", err: "", code: 0 });
+      expect(await readdir(workspace)).toEqual([]);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   });
 
   it("prints nothing when no sessions are titled", async () => {

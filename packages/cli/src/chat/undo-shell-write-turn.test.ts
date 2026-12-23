@@ -132,6 +132,35 @@ class TwoTurnProvider implements ModelProvider {
   }
 }
 
+/** Turn 1 writes a.txt, turn 2 reads a file that is not there. Both calls have the same id, as some servers send. */
+class SameIdProvider extends TwoTurnProvider {
+  override async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (isReviewer(request)) return { content: SKEPTIC_VERDICT };
+    const step = currentStep(request, ["turn one", "turn two"]);
+    const at = request.messages
+      .map((message) => message.role === "user" && messageText(message.content).includes(step ?? ""))
+      .lastIndexOf(true);
+    if (step === undefined || request.messages.slice(at).some((message) => message.role === "tool"))
+      return { content: "FINAL ANSWER: done" };
+    const [name, args] =
+      step === "turn one"
+        ? ["file_write", { path: "a.txt", content: "one\n" }]
+        : ["file_read", { path: "missing.txt" }];
+    return {
+      content: "",
+      toolCalls: [{ id: "call_0", name: name as ToolCall["name"], arguments: args as ToolCall["arguments"] }],
+    };
+  }
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = await this.generate(request);
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
 /** Turn 1's file_write has these arguments too. */
 class WriteProvider extends TwoTurnProvider {
   constructor(private readonly extra: ToolCall["arguments"]) {
@@ -171,6 +200,7 @@ async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider
     env: process.env,
   });
   const messages: string[] = [];
+  const summaries: string[] = [];
   const settled: unknown[] = [];
   const controller = createLiveTuiController({
     io: {
@@ -196,7 +226,9 @@ async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider
     },
     onStreamDelta: () => {},
     onStreamEnd: () => {},
-    onTool: () => {},
+    onTool: (tool) => {
+      if (tool.summary !== undefined) summaries.push(tool.summary);
+    },
     onThinking: () => {},
     onStatus: (status) => {
       if ((status as { settledTurn?: boolean }).settledTurn === true) settled.push(status);
@@ -215,7 +247,7 @@ async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider
   controller.submit("turn two: write b.txt with the shell");
   await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(2), { timeout: 30_000 });
   cleanup.push(() => controller.stop());
-  return { controller, workspace, messages };
+  return { controller, workspace, messages, summaries };
 }
 
 describe("/undo after a turn that wrote files through the shell", () => {
@@ -248,6 +280,30 @@ describe("/undo after a turn that wrote files through the shell", () => {
       expect(readFileSync(b, "utf8")).toBe("two\n");
     }, 90_000);
   }
+
+  it("keeps a good edit when a later call with the same id fails", async () => {
+    const { controller, workspace, messages } = await twoTurns(false, undefined, new SameIdProvider());
+    expect(readFileSync(path.join(workspace, "a.txt"), "utf8")).toBe("one\n");
+    const before = messages.length;
+    controller.undoEdits!();
+    expect(messages.slice(before).join("\n")).toContain("removed a.txt");
+    expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
+  }, 90_000);
+
+  it("has nothing to undo for a file_write the tool refused", async () => {
+    // Turn 1's four bytes would delete most of this file, so file_write refuses them after the approval.
+    const existing = "a line of the file that is already there\n".repeat(200);
+    const { controller, workspace, messages, summaries } = await twoTurns(false, Buffer.from(existing));
+    expect(summaries).toContain("refused, nothing written");
+    expect(summaries.filter((summary) => summary.startsWith("wrote"))).toEqual([]);
+    const before = messages.length;
+    controller.undoEdits!(); // steps past the shell turn
+    controller.undoEdits!();
+    controller.redoEdits!();
+    const reply = messages.slice(before).join("\n");
+    expect(reply).not.toMatch(/(restored|removed|reapplied) a\.txt/u);
+    expect(readFileSync(path.join(workspace, "a.txt"), "utf8")).toBe(existing);
+  }, 90_000);
 
   it.each([
     ["an append it refused", "a.txt", Buffer.from("caf\u00e9\n", "latin1"), { mode: "append" }, undefined],

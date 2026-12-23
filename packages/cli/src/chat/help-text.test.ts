@@ -28,8 +28,8 @@ describe("chat help text", () => {
       expect(text, `help must document ${flag}`).toContain(flag);
     }
     expect(text).toContain("Model backend; `/models --json` lists them, with no secrets. Accepted:");
-    expect(text).toContain("--continue [title]");
-    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active saved-turn session in this project, or unique [title] match.");
+    expect(text).toContain("--continue[=title]");
+    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active session, or a title match; at a terminal, else a \"<prompt>\".");
     // The old copy promised "default 8; explicit maximum 256" for a flag `omega chat` never even
     // parsed. Chat now honours the flag; the documented default must match what the runtime does.
     expect(text).toContain("whole number >= 1");

@@ -261,7 +261,7 @@ Common `omega chat` flags:
 | `--backend <vendor>` | Which model provider to use. Without it, chat uses the backend `omega setup` saved, else the offline fallback above. |
 | `--model <id>` | The specific model within that backend. |
 | `--session <id>` | Open (and continue writing to) a specific durable session. |
-| `--continue [title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. |
+| `--continue[=title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` reopens the session whose title it matches, whole or in part. Typed at a terminal, a word that matches no title is a prompt for the most recently active session; without a terminal it exits 1. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title. |
 | `--rsi` | Enable the per-turn self-improvement loop (experimental). |
 | `--cost-budget-usd <n>` | Soft session spend budget; the HUD warns as a turn's projection nears it. |
 | `--token-budget <n>` | Soft session token budget. |
@@ -461,12 +461,19 @@ From the shell:
 ```bash
 omega chat --session parser-fix
 omega chat --continue
-omega chat --continue "parser fix"
+omega chat --continue="parser fix"
+omega chat --continue "add a test for the parser fix"
 ```
 
 Bare `--continue` reopens the most recently active session in this project that has a saved turn,
-so a launch closed before its first message is skipped; `--continue "<title>"` matches a session
-by its ``/title`` (one match resumes; several lists the candidates so nothing is guessed).
+so a launch closed before its first message is skipped; `--continue="<title>"` matches a session
+by its ``/title`` (one match resumes; several lists the candidates so nothing is guessed). A word
+after a bare `--continue` that matches one session's title, whole or in part, reopens that session, runs no
+turn and says so; several matches are listed and nothing runs. A word that matches no title is a prompt when
+the command is typed at a terminal: it runs as one turn in the most recently active session. Without a
+terminal (a script, a pipe, a CI job) it exits 1. `omega chat --continue "<title>" "<prompt>"` sends the prompt
+to the session with that title, and exits 1 with nothing sent when no title or several titles match.
+`omega chat --continue -- "<prompt>"` and `omega chat --continue -p "<prompt>"` always send the prompt to the most recently active session, also from a script.
 
 From inside chat:
 

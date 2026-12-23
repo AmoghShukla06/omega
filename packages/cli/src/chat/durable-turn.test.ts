@@ -373,6 +373,20 @@ describe("decideTurnRecovery", () => {
     expect(decideTurnRecovery(input())).toEqual({ kind: "rerequest" });
   });
 
+  it("never re-requests a model the account cannot use; another vendor is the only recovery", () => {
+    const error = new Error('Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: model_not_found: The example-model model is not supported when using Codex with a ChatGPT account.","type":"server_error"}}');
+    // The full-screen chat treats any brownout (a 503 included) as failover-eligible.
+    expect(decideTurnRecovery(input({ error, isTransient: isVendorBrownout }))).toEqual({ kind: "fail" });
+    expect(decideTurnRecovery(input({ error, isTransient: isVendorBrownout, failoverProvider: anthropic })).kind).toBe("failover");
+    expect(decideTurnRecovery(input({ error }))).toEqual({ kind: "fail" });
+  });
+
+  it("re-requests when a proxy's whole credential pool is cooling down (auth_unavailable alone)", () => {
+    const error = new Error('Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: no auth available","type":"server_error"}}');
+    expect(decideTurnRecovery(input({ error }))).toEqual({ kind: "rerequest" });
+    expect(decideTurnRecovery(input({ error, isTransient: isVendorBrownout }))).toEqual({ kind: "rerequest" });
+  });
+
   it("re-requests (does NOT fail over) on a local network fault even with an alternate configured", () => {
     expect(decideTurnRecovery(input({ error: new Error("fetch failed: ECONNRESET"), failoverProvider: anthropic })))
       .toEqual({ kind: "rerequest" });
