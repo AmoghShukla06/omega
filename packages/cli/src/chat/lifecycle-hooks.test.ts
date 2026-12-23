@@ -200,6 +200,20 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     // The hooks themselves ran once per session and once per run.
     expect(readFileSync(counter, "utf8").split("\n").filter(Boolean)).toEqual(["session context", "prompt context", "prompt context"]);
   });
+
+  it("a refused prompt names the prompt hook and its reason, never a tool hook", async () => {
+    const refusal = async (decision: object) => {
+      const workspace = makeTempDir("omega-hooks-prompt-refused-");
+      writeHooksConfig(workspace, {
+        hooks: { UserPromptSubmit: [{ command: [process.execPath, "-e", `process.stdout.write(${JSON.stringify(JSON.stringify(decision))})`] }] }
+      });
+      const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+      const request = { agent: { id: "chat", name: "chat", instructions: "", model: "test" }, messages: [{ role: "user", content: "ship it" }], tools: [], modalities: ["text"] } as never;
+      return await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { output?: string };
+    };
+    expect((await refusal({ decision: "block", reason: "no release on a Friday" })).output).toBe("UserPromptSubmit hook blocked this request: no release on a Friday");
+    expect((await refusal({ decision: "block" })).output).toBe("UserPromptSubmit hook blocked this request: Blocked by UserPromptSubmit hook.");
+  });
 });
 
 describe("lifecycle-hooks security gates", () => {

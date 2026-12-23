@@ -1505,11 +1505,17 @@ export async function runWorkspaceLifecycleHooks(
 
 const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
 
+/** A hook's own reason on one line, cut to the length a message shows. */
+function clampHookReason(reason: string | undefined): string {
+  const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
+  return said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+}
+
+/** The refusal of a tool call, which names where the hook that made it is defined. */
 function clampHookRefusalMessage(reason: string | undefined, managed: boolean): string {
   const prefix = managed ? MANAGED_HOOK_REFUSAL_PREFIX : HOOK_REFUSAL_PREFIX;
-  const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
-  if (said.length === 0 || said === "Blocked by PreToolUse hook.") return `${prefix}.`;
-  return `${prefix}: ${said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`}`;
+  const said = clampHookReason(reason);
+  return said.length === 0 || said === "Blocked by PreToolUse hook." ? `${prefix}.` : `${prefix}: ${said}`;
 }
 
 const FILE_CHANGE_TOOLS = new Set([
@@ -1621,7 +1627,7 @@ export function createChatLifecycleHooksMiddleware(
       const hookContextMessages: Message[] = [];
       const block = (event: LifecycleHookEvent, reason: string | undefined) => ({
         jumpTo: "end" as const,
-        output: `${event} hook blocked this request: ${clampHookRefusalMessage(reason)}`
+        output: `${event} hook blocked this request: ${clampHookReason(reason) || `Blocked by ${event} hook.`}`
       });
 
       if (!sessionStarted) {
