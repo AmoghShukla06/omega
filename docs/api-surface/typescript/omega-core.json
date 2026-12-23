@@ -7952,7 +7952,7 @@
   {"id":"typescript:omega-core/index/ToolCallLimitMiddlewareOptions","kind":"interface","signature":"1fda7cfee3fd03ba","doc":"a9cad4646f0c0ee9","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolCapabilityGap","kind":"interface","signature":"ccab3d9a8f797204","doc":"763e418eba04d805","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolContributingMiddleware","kind":"interface","signature":"6a55d6c1d9451ec1","doc":"5fa89a8fbd8ea6cd","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/ToolDefinition","kind":"interface","signature":"718bda52b115fd5c","doc":"cb8d4af2c65a06fa","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/ToolDefinition","kind":"interface","signature":"718bda52b115fd5c","doc":"adb50ac2d14664ee","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolEmulationRequest","kind":"interface","signature":"603de0c4d0ddbc6a","doc":"c4da9ba8036385a2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolEmulatorOptions","kind":"interface","signature":"3bf769b39426e36a","doc":"658bf3b7ba27b953","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/ToolErrorPolicy","kind":"type","signature":"6aac266447c28229","doc":"cd6431ad21bf41e2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
