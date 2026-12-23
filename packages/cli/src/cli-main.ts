@@ -787,11 +787,6 @@ function localServerCommandUnavailable(command: string): void {
   process.exitCode = 1;
 }
 
-function personalRecoveryServiceUnavailable(flag: string): void {
-  process.stderr.write(`${maskEchoedSpan(`omega personal recover ${flag}`)} cannot install or activate a service in the public CLI because personal hosting is not included. Remove an existing artifact with omega personal service uninstall.\n`);
-  process.exitCode = 1;
-}
-
 function personalServiceCommandUnavailable(command: string): void {
   process.stderr.write(`${maskEchoedSpan(`omega personal service ${command}`)} is not included in the public CLI. Use omega personal service uninstall to remove a previously generated artifact.\n`);
   process.exitCode = 1;
@@ -5720,16 +5715,10 @@ async function personalHealth(args: string[]): Promise<number> {
 }
 
 async function personalRecover(args: string[]): Promise<number> {
-  const blockedServiceFlag = args.find((arg) => arg === "--install-service" || arg === "--activate-service");
-  if (blockedServiceFlag !== undefined) {
-    personalRecoveryServiceUnavailable(blockedServiceFlag);
-    return 1;
-  }
-
   await loadStudioProcessCommand();
   const json = hasFlag(args, "--json");
   const apply = hasFlag(args, "--apply");
-  const activateService = false;
+  const activateService = hasFlag(args, "--activate-service");
   const includeService =
     hasFlag(args, "--service") ||
     hasFlag(args, "--require-service") ||
@@ -5739,13 +5728,17 @@ async function personalRecover(args: string[]): Promise<number> {
     includeService,
     serviceArgs: personalServiceArgsFromRecoveryArgs(args)
   });
-  const supervisorCommand = currentProcessCommand(["personal", "supervise", ...personalSupervisorArgsFromRecoveryArgs(args)]);
+  const supervisorCommand = context.servicePlan === undefined
+    ? currentProcessCommand(["personal", "supervise", ...personalSupervisorArgsFromRecoveryArgs(args)])
+    : undefined;
   const recovery = withoutPublicCliSupervisorCommand(createPersonalRecoveryPlan({
     health: context.report,
-    supervisorCommand,
+    ...(context.servicePlan !== undefined ? { servicePlan: context.servicePlan } : {}),
+    ...(context.serviceExists !== undefined ? { serviceArtifactExists: context.serviceExists } : {}),
+    ...(supervisorCommand !== undefined ? { supervisorCommand } : {}),
     activateService
   }));
-  const applied = apply ? await applyPersonalRecoveryPlan(recovery, context, { activateService }) : [];
+  const applied = apply ? await applyPersonalRecoveryPlan(recovery, context.servicePlan) : [];
 
   printPersonalRecoveryPlan(recovery, { json, apply, applied });
   return 0;
@@ -5916,20 +5909,6 @@ function exitCodeForChild(result: PersonalSupervisorChildResult): number {
   return result.error !== undefined || result.signal !== null ? 1 : 0;
 }
 
-async function installPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
-  await mkdir(path.dirname(plan.installPath), { recursive: true });
-  if (plan.logPath) {
-    await mkdir(path.dirname(plan.logPath), { recursive: true });
-  }
-  if (plan.errorLogPath) {
-    await mkdir(path.dirname(plan.errorLogPath), { recursive: true });
-  }
-  await writeFile(plan.installPath, plan.content, "utf8");
-  if (activate) {
-    await runPersonalServiceCommands(plan.activateCommands);
-  }
-}
-
 async function uninstallPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
   let failure: unknown;
   if (activate) {
@@ -6006,40 +5985,28 @@ function printPersonalHealthReport(report: PersonalHealthReport, json: boolean):
   process.stdout.write(`${formatPersonalHealthReport(report)}\n`);
 }
 
-async function applyPersonalRecoveryPlan(
-  recovery: PersonalRecoveryPlan,
-  context: PersonalHealthContext,
-  options: { readonly activateService: boolean }
-): Promise<string[]> {
+/**
+ * Applies the automatic steps, except one that would leave the process manager a service this CLI cannot run: a service
+ * that calls this CLI runs `omega personal supervise`, which it refuses, and launchd would start it again without end.
+ */
+async function applyPersonalRecoveryPlan(recovery: PersonalRecoveryPlan, plan: PersonalServicePlan | undefined): Promise<string[]> {
   const applied: string[] = [];
-  let installedService = false;
-
   for (const action of recovery.actions) {
-    if (action.mode !== "automatic") {
+    if (action.mode !== "automatic" || plan === undefined) {
       continue;
     }
-    if (action.kind === "service.install") {
-      if (context.servicePlan === undefined) {
-        continue;
-      }
-      await installPersonalService(context.servicePlan, options.activateService);
-      installedService = true;
-      applied.push(action.id);
-      if (options.activateService) {
-        applied.push("service.activate");
-      }
+    if (action.kind === "service.install" || (await personalServiceRunsThisCli(plan))) {
+      process.stderr.write(`omega personal recover: ${action.id} was not applied. The service would run omega personal supervise, which needs the hosted Future AGI product and is not in this CLI.\n`);
       continue;
     }
-    if (action.kind === "service.activate") {
-      if (context.servicePlan === undefined || installedService) {
-        continue;
-      }
-      await runPersonalServiceCommands(context.servicePlan.activateCommands);
-      applied.push(action.id);
-    }
+    await runPersonalServiceCommands(plan.activateCommands);
+    applied.push(action.id);
   }
-
   return applied;
+}
+
+async function personalServiceRunsThisCli(plan: PersonalServicePlan): Promise<boolean> {
+  return (await readFile(plan.installPath, "utf8")).includes(omegaProcess().cliPath);
 }
 
 function printPersonalRecoveryPlan(
