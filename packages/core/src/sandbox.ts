@@ -2158,7 +2158,7 @@ export class DockerSandbox implements Sandbox {
    */
   private async namedIgnoredPaths(command: SandboxRunCommand, report: boolean): Promise<readonly string[]> {
     const antiLeak = ownField(this.policy, "antiLeak");
-    const root = path.resolve(ownField(this.policy, "root")!), cwd = path.resolve(root, command.cwd ?? ".");
+    const root = path.resolve(ownField(this.policy, "root")!), cwd = path.resolve(root, ownField(command, "cwd") ?? ".");
     const linkTarget = new PathReads(true).lookup((link) => readlink(link), MISSING);
     const named: string[] = [];
     for (const candidate of commandPathTokenCandidates(command)) {
@@ -2177,7 +2177,7 @@ export class DockerSandbox implements Sandbox {
     if (ignored === undefined) return paths;
     const message = `Sandbox anti-leak policy forbids command referencing read-only path: ${ignored}`;
     try {
-      if (report) reportAntiLeakViolation(antiLeak, { operation: "exec", rule: "read-only-write", requested: [command.command, ...(command.args ?? [])].join(" "), matched: ignored, message });
+      if (report) reportAntiLeakViolation(antiLeak, { operation: "exec", rule: "read-only-write", requested: [command.command, ...(ownField(command, "args") ?? [])].join(" "), matched: ignored, message });
     } catch {
       // The collector is a side channel; never let it mask the guard.
     }
