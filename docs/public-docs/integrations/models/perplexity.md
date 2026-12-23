@@ -167,7 +167,7 @@ OMEGA_LIVE_MATRIX=1 PERPLEXITY_API_KEY=<value> node --import tsx --test examples
 
 <!-- /fields -->
 
-`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A stalled call is not sent again, because Perplexity searches the web on every request. Set the limits higher for a slow model, or lower to give up sooner.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
@@ -175,7 +175,7 @@ OMEGA_LIVE_MATRIX=1 PERPLEXITY_API_KEY=<value> node --import tsx --test examples
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6967-6984`, `packages/core/src/models.ts:7178-7180`, `packages/core/src/models.ts:7209-7221`.
+`packages/core/src/models.ts:7012-7029`, `packages/core/src/models.ts:7223-7225`, `packages/core/src/models.ts:7254-7266`.
 
 </details>
 
@@ -193,7 +193,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6909-6930`, `packages/core/src/models.ts:7116-7164`, `packages/core/src/models.ts:9964-9968`, `packages/core/src/models.ts:10088-10110`. Responses-only option refusal: `packages/core/src/models.ts:7020-7040`, `packages/core/src/models.ts:7054-7056`, `packages/core/src/models.ts:7109-7111`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6954-6975`, `packages/core/src/models.ts:7161-7209`, `packages/core/src/models.ts:10009-10013`, `packages/core/src/models.ts:10133-10155`. Responses-only option refusal: `packages/core/src/models.ts:7065-7085`, `packages/core/src/models.ts:7099-7101`, `packages/core/src/models.ts:7154-7156`.
 
 </details>
 

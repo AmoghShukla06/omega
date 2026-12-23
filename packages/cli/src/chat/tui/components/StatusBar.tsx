@@ -4,6 +4,7 @@ import stringWidth from "string-width";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, modelWithProvider, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
@@ -42,6 +43,34 @@ export function fmtCost(usd: number): string {
   if (usd <= 0) return "$0.00";
   if (usd < 0.01) return "<$0.01";
   return `$${usd.toFixed(2)}`;
+}
+
+
+/**
+ * Warn only when the current route's prompt-cache lifetime has elapsed. The warning is deliberately
+ * derived from the last request and the context estimate, so it disappears while a new request is
+ * running and never claims a cold-cache cost when the route does not declare a TTL.
+ */
+export function cacheExpiryWarning(
+  status: Pick<TuiStatus, "busy" | "cacheWriteTtl" | "cacheWriteTracking" | "lastRequestAtMs" | "contextUsed">,
+  nowMs = Date.now(),
+): string | undefined {
+  if (
+    status.busy ||
+    status.cacheWriteTracking === false ||
+    status.cacheWriteTtl === undefined ||
+    status.lastRequestAtMs === undefined ||
+    status.lastRequestAtMs < 0 ||
+    !Number.isFinite(status.lastRequestAtMs) ||
+    status.contextUsed === undefined ||
+    !Number.isFinite(status.contextUsed) ||
+    status.contextUsed <= 0
+  ) {
+    return undefined;
+  }
+  const expiresAt = status.lastRequestAtMs + CACHE_TTL_MS[status.cacheWriteTtl];
+  if (nowMs < expiresAt) return undefined;
+  return `⚠ next turn will re-send ~${fmtTokens(status.contextUsed)} uncached tokens; /compact first?`;
 }
 
 /**
@@ -181,6 +210,8 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
   const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
+  const cacheClockMs = useCacheExpiryClock(status);
+  const cacheWarning = cacheExpiryWarning(status, cacheClockMs);
 
   const modeTag = permissionModeTag(status);
   if (status.statusline === false) {
@@ -209,6 +240,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
     status.contextMax > 0 &&
     status.contextUsed !== undefined;
   const pct = hasContext ? Math.round((status.contextUsed! / status.contextMax!) * 100) : 0;
+  // The ledger starts with a chars/4 estimate and flips this flag after provider usage anchors it.
+  // Keep the marker explicit: a bare percentage invites users to treat an estimate as exact.
+  const contextPctLabel = hasContext ? `${status.contextSegments?.estimated === true ? "~" : ""}${pct}%` : "";
 
   const idleLabel = !showSettle && !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? status.statusLabel : undefined;
   const account = status.gateway === undefined ? undefined
@@ -223,6 +257,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const tools = toolCount !== undefined ? `⚡ ${toolCount}` : undefined;
   const effort = status.keylessFallback !== true ? statusEffortTag(status) : undefined;
   const fast = status.keylessFallback !== true ? statusFastTag(status) : undefined;
+  const cacheUse = (status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0
+    ? `cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`
+    : undefined;
 
   // The line is cut at its end, so the model gives way to what follows it: a long route must not push the
   // full-access tag off the screen. Each segment beside the model costs its text and one ` · `; the `…` of the cut costs one more.
@@ -234,7 +271,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // A signed-in account with a long name can fill the line before the model, so then the danger tag goes first.
   const modeTagFirst = modeTag?.danger === true && tagLimit < (status.keylessFallback === true ? stringWidth(OFFLINE_LABEL) : MIN_MODEL_WIDTH);
   const limit = modeTagFirst ? tagLimit + beforeTag : tagLimit;
-  const room = limit - widthOf(effort, fast, hasContext ? `ctx ${pct}%` : undefined);
+  const room = limit - widthOf(effort, fast, cacheUse, hasContext ? `ctx ${contextPctLabel}` : undefined);
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   // From 80 columns the provider goes before the id when the id does not say who serves it (`fx/gpt-4o`); narrower, the settled summary needs the room.
   const route = effectiveColumns >= 80 ? modelWithProvider(status.model, status.vendor) : status.model;
@@ -242,7 +279,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // The workspace identity gives way first: on a narrow terminal it would push the model, the permission mode, the
   // context figure and the settled summary off the clipped line, so it shows only when they still fit after it.
   const workspaceLabel = workspaceStatusLabel(status);
-  const afterModel = beforeTag + widthOf(modeTag?.text, effort, fast, hasContext ? `ctx ${pct}% ${contextUsageTail(status.contextUsed!, status.contextMax!)}` : undefined, showSettle ? settle!.text : undefined);
+  const afterModel = beforeTag + widthOf(modeTag?.text, cacheWarning, effort, fast, cacheUse, hasContext ? `ctx ${contextPctLabel} ${contextUsageTail(status.contextUsed!, status.contextMax!)}` : undefined, showSettle ? settle!.text : undefined);
   const workspace = workspaceLabel !== undefined
     && stringWidth(workspaceLabel) + stringWidth(model) + WORKSPACE_TAIL_RESERVE <= effectiveColumns
     && beforeModel + widthOf(workspaceLabel) + stringWidth(status.keylessFallback === true ? OFFLINE_LABEL : model) + afterModel <= effectiveColumns
@@ -355,6 +392,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
+      {/* The cold-cache warning is long: after the permission mode, so a narrow terminal cuts the warning and not the mode. */}
+      {cacheWarning !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.warn} bold {...bgProps}>{cacheWarning}</Text>
+        </>
+      ) : null}
+
       {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
           is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
       {effort !== undefined ? (
@@ -373,11 +418,18 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
+      {cacheUse !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{cacheUse}</Text>
+        </>
+      ) : null}
+
       {hasContext ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${pct}%`}</Text>
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{contextPctLabel}</Text>
           {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
               what a narrow terminal truncates first. */}
           <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>

@@ -181,6 +181,7 @@ export function oneShotSetupRequiredRecord(
   // An unknown backend name is shown only as the card shows it: never a key given in its place.
   const unknownBackend = chatStartupFailureExitCode(context) === 2;
   const unknown = unknownBackend ? chatBackendNameForCard(backend, () => backend, (text) => text, { ...(env !== undefined ? { env } : {}), ...(context.savedIn !== undefined ? { savedIn: context.savedIn } : {}) }) : backend;
+  const named = guidance?.model ?? context.model;
   return {
     setupRequired: {
       protocol: "omega-chat-one-shot-setup-required/v0",
@@ -189,10 +190,11 @@ export function oneShotSetupRequiredRecord(
       project: guidance?.project ?? context.projectId,
       workspace: guidance?.workspace ?? context.workspaceRoot,
       backend: unknown,
-      model: unknownBackend && (guidance?.model ?? context.model) === backend ? null : guidance?.model ?? context.model, // no model was named: the backend's name stood in for it
+      model: unknownBackend && named === CHAT_MODEL_PLACEHOLDER ? null : unknown !== backend && named === backend ? unknown : named, // null: no model was named; `unknown`: the same text given for both
       ...(guidance?.detail !== undefined ? { detail: unknown === backend ? guidance.detail : `unknown custom provider: ${unknown}` } : {}),
     },
   };
 }
 
 import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves
+import { CHAT_MODEL_PLACEHOLDER } from "../chat/provider-catalog-data.js";

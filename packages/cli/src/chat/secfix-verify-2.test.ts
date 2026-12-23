@@ -168,7 +168,7 @@ it("keeps the foreground write diff and default deny, and records only the appro
   expect(cards[0]).toContain("from · foreground");
   expect(cards[0]).not.toContain("Choice:");
   expect(readControlLine).toHaveBeenCalledTimes(3);
-  expect(recordEdit.mock.calls).toEqual([["fixture.txt", "before\n", "replacement text\n"]]);
+  expect(recordEdit.mock.calls).toEqual([["fixture.txt", "before\n", "replacement text\n", "fixture-call"]]);
 });
 
 it("does not consume a buffered foreground turn as a write confirmation", async () => {

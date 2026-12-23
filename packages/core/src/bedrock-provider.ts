@@ -15,7 +15,7 @@ import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provid
 import { globalModelFetch } from "./model-http-fetch.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
-import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
 import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
 import type { AwsCredentials } from "@omega/memory/backends";
@@ -245,7 +245,7 @@ export class BedrockConverseProvider implements ModelProvider {
       yield* this.answerInOnePiece(providerRequest);
       return;
     }
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined) ?? "") });
     const signal = call.signal;
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse-stream", this.body(providerRequest, true, names), call);

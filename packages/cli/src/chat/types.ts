@@ -25,6 +25,13 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly columns?: number;
 };
 
+export type ChatProfileSource = "project" | "environment" | "saved" | "default";
+
+export interface ChatProfileSelection {
+  readonly name: string;
+  readonly source: ChatProfileSource;
+};
+
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
   /** Diagnostics and headless-launch guidance stay off stdout, especially when --json is in use. */
@@ -46,6 +53,8 @@ export interface ChatCommandIo {
   readonly stdinIsTty?: boolean;
   readonly color?: boolean;
   readonly env?: NodeJS.ProcessEnv;
+  /** The profile snapshot selected for this chat; background lanes and relaunches reuse it. */
+  readonly profile?: ChatProfileSelection;
   readonly fetch?: typeof fetch;
   readonly mcpClientFactory?: (server: { readonly name: string; readonly command?: string; readonly args?: readonly string[]; readonly env?: Record<string, string>; readonly url?: string; readonly authTokenEnv?: string; readonly headers?: Record<string, string>; readonly trusted?: boolean }) => McpClient;
   readonly provider?: ModelProvider;
@@ -104,9 +113,10 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * What KIND of action this card is about, for surfaces that render one (the TUI headline and body).
    * Omitted ⇒ a command line. `orchestration` = Omega planning/dispatching a task tree (`command` is a
    * plain-language sentence); `file_edit` = a file change (`command` names the file, `detail` is the diff);
-   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped).
+   * `orchestration-script` = a `run_orchestration_script` call (`detail` is the card: every script line, escaped);
+   * `paid-route` = moving the chat from a subscription to a route that is billed per token.
    */
-  readonly kind?: "orchestration" | "file_edit" | "orchestration-script";
+  readonly kind?: "orchestration" | "file_edit" | "orchestration-script" | "paid-route";
   /** The reviewable body under `command` — for `file_edit`, a compact unified diff. */
   readonly detail?: string;
   /** A gate refusal to display instead of the reviewable body, with no approval option. */
@@ -269,6 +279,8 @@ export interface ChatTurnRecord {
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
+  /** Cumulative request ledger, split between the lead model and Omega side work. */
+  readonly sessionUsage?: import("./turn-cost.js").ChatSessionUsageBreakdown;
   readonly interrupted?: boolean;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;

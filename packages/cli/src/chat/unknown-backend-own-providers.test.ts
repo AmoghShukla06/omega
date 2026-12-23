@@ -12,6 +12,8 @@ import {
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
 } from "../connect/model-registry-overlay.js";
+import * as directoryTrust from "./directory-trust.js";
+import { createProfile } from "./profiles.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 
 let home: string;
@@ -34,6 +36,7 @@ beforeEach(() => {
   resetModelRegistryCache();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   setModelRegistryProjectRoot(undefined);
   resetModelRegistryCache();
@@ -73,6 +76,40 @@ describe("a one-shot with an unknown --backend, when a provider was added", () =
     expect(card).toMatch(/backends  myproxy, echo, /);
     expect(record).toMatchObject({ backend: "the backend name given (not shown)", model: "m1" });
     expect(`${card}${session}${JSON.stringify(record)}`).not.toContain("somewhere-else");
+  });
+
+  it("a model named like the backend is shown the way the backend is, not as no model", async () => {
+    const { record } = await refused(["--backend", "somewhere-else", "--model", "somewhere-else"]);
+    expect(record).toMatchObject({
+      backend: "the backend name given (not shown)",
+      model: "the backend name given (not shown)",
+    });
+  });
+
+  it("a project that chooses a profile gets the providers and the saved backend of that profile", async () => {
+    createProfile({ name: "work", env });
+    const profile = path.join(home, "profiles", "work");
+    mkdirSync(path.join(home, "project", ".omega"), { recursive: true });
+    writeFileSync(
+      path.join(home, "project", ".omega", "chat.config.json"),
+      JSON.stringify({ profile: "work" }),
+    );
+    writeFileSync(
+      path.join(profile, "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: { workproxy: { baseUrl: "https://work.test/v1", auth: { none: true } } },
+        models: [{ id: "small", provider: "workproxy" }],
+      }),
+    );
+    writeFileSync(path.join(profile, "config.json"), JSON.stringify({ backend: "workprxy" }));
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+    resetModelRegistryCache();
+
+    const { card } = await refused([]);
+    expect(card).toContain("start again with --backend workproxy   (closest match)");
+    expect(card).toContain("profiles/work/config.json");
+    expect(card).not.toContain("myproxy");
   });
 
   it("the way to add another is the command that was used, on the card and in the session's refusal", async () => {

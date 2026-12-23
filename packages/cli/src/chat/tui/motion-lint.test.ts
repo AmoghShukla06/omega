@@ -44,6 +44,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the offline slash-command bridge's time-out and "still running" notice
   // (TUI-BRIDGE-003) — a deadline on a boot that can hang, which must fire with motion off.
   "backend-bridge.ts",
+  // Non-animation: one wake-up when the prompt cache expires, so the status bar's cold-cache warning shows on time.
+  "cache-expiry-clock.ts",
   "entry.tsx",
   "live-controller.ts",
   "managed-stream.ts",

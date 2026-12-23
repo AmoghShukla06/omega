@@ -278,6 +278,7 @@ describe("lead ruling 309 (1): an interactive or piped omega chat with an unknow
     }));
     const { chatUnknownBackendText } = await import("./chat-command/unknown-backend-refusal.js");
     expect(chatUnknownBackendText(["--backend", "team-llm"], { env: process.env, workspace: home })).toBeUndefined();
+    expect(chatUnknownBackendText(["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"], { env: process.env, workspace: home })).toBeUndefined();
     expect(chatUnknownBackendText(["--backend", "opneai"], { env: process.env, workspace: home, oneShot: true })).toBeUndefined();
     const oneShot = await omega(["chat", "--backend", "opneai", "say hi"]);
     expect([oneShot.exit, oneShot.network]).toEqual([2, []]);
@@ -316,9 +317,14 @@ describe("lead ruling 309 (1): --backend <unknown> of omega run, web and mcp ser
   it("controls: a vendor only @omega/core routes keeps its own message and exit 1, a vendor with no key exit 1, and echo runs", async () => {
     const cohere = await omega(["run", "--spec", "agent.json", "--backend", "cohere", "--input", "hi"]);
     expect([cohere.exit, cohere.stderr]).toEqual([1, "Provider unavailable: unknown custom provider: cohere. If it is a vendor Omega routes natively (cohere, bedrock, azure, ...), also pass --model <id>.\n"]);
+    const bedrockRun = await omega(["run", "--spec", "agent.json", "--backend", "bedrock", "--input", "hi"]);
+    expect([bedrockRun.exit, bedrockRun.stderr]).toEqual([1, "Provider unavailable: --backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.\n"]);
+    const cohereWeb = await omega(["web", "--backend", "cohere", "--port", "0"]);
+    expect(cohereWeb.exit).toBe(1);
+    expect(cohereWeb.stderr).toContain("(cohere, bedrock, azure, ... also need --model <id>)");
     const bedrock = await omega(["web", "--backend", "bedrock", "--port", "0"]);
     expect(bedrock.exit).toBe(1);
-    expect(bedrock.stderr).toContain("(cohere, bedrock, azure, ... also need --model <id>)");
+    expect(bedrock.stderr).toContain("--backend bedrock needs a model: pass --model <id>");
     const openai = await omega(["run", "--spec", "agent.json", "--backend", "openai", "--input", "hi"]);
     expect(openai.exit).toBe(1);
     expect(openai.stderr).toContain("No API key for openai. Set OPENAI_API_KEY and run again.");

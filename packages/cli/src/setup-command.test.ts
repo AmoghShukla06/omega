@@ -293,6 +293,23 @@ describe("omega setup ends with the model and the one next command", () => {
     expect(text).not.toContain("sk-or-v1-fake-setup-key");
   });
 
+  it("after a stored Azure key: one line says that the key was not checked", async () => {
+    const answers = ["azure", "fake-unchecked-key"];
+    let i = 0;
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, AZURE_OPENAI_ENDPOINT: "https://res.example.test" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      fetch: async () => { throw new Error("nothing to send"); },
+      prompt: async () => answers[i++] ?? ""
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("✓ Stored azure API key.\nThe azure API key was not checked: azure has no fixed address its API key can be checked at.\nReady.");
+  });
+
   it("with a key in the environment: the same ready line, naming --backend because nothing picks the vendor yet", async () => {
     const out = capture();
     const code = await setupCommand([], {

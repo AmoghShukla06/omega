@@ -852,6 +852,7 @@ export function telegramPlainText(html: string): string;
 
 // @public
 export interface TelegramPoller {
+    abandon?(): void;
     start(): Promise<boolean>;
     stop(graceMs?: number): Promise<number>;
 }

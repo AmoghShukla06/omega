@@ -517,18 +517,18 @@ describe("runAttempts: an attempt still running at the hard stop, unpriced cost,
 
   it("ends the checks before the limit less the apply reserve, applies, and returns inside the limit", async () => {
     const workdir = workdirWith();
-    // The check is quick while the attempt runs and slow when re-run (the marker exists then).
-    const steps = [shell("w", "printf 'if test -e ran; then sleep 30; fi\\ntouch ran\\n' > check.sh"), shell("c", "bash check.sh")];
+    // The attempt only notes its check, so the slow run is always the re-run, however long the attempt's own steps take.
+    const steps = [shell("w", "printf 'sleep 30\\n' > check.sh"), note("c", "bash check.sh")];
     const started = Date.now();
-    // Limit 4 s, reserve 2 s: the attempts get 2 s, and the apply reserve is a quarter of the reserve, 500 ms.
-    const { attempts } = await runAttempts(factoryOf([{ steps }, { steps: [], then: "loop", delayMs: 50 }]),
-      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 4_000, selectionReserveMs: 2_000, priceTable: PRICES, graderPaths: [] });
+    // Limit 8 s, reserve 4 s: the attempts get 4 s, and the apply reserve is a quarter of the reserve, 1 s.
+    const { attempts } = await runAttempts(notingFactory([{ steps }, { steps: [], then: "loop", delayMs: 100 }]),
+      { taskId: "t", goal: "g", workdir }, { attempts: 2, budgetUsd: 5, budgetMs: 8_000, selectionReserveMs: 4_000, priceTable: PRICES, graderPaths: [] });
     const elapsed = Date.now() - started;
     expect(attempts.selectedIndex).toBe(0);
     expect(attempts.attemptsPassedOwnCheck).toBe(0);
     expect(existsSync(join(workdir, "check.sh"))).toBe(true);
-    expect(elapsed).toBeGreaterThanOrEqual(3_500 - 100);
-    expect(elapsed).toBeLessThan(4_000);
+    expect(elapsed).toBeGreaterThanOrEqual(7_000 - 100);
+    expect(elapsed).toBeLessThan(8_000);
   }, 20_000);
 });
 

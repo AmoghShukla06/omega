@@ -121,6 +121,60 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(parsed.tosAcknowledged).toBe(true);
   });
 
+  it("reports when the environment overrides a saved default account", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-shadow-env-"));
+    dirs.push(dir);
+    const saved = "sk-saved-openai-account-123456";
+    const runtime = "sk-runtime-openai-account-987654";
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({ credentials: { openai: { authMode: "apiKey", secret: saved, source: "manual" } } }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir, OPENAI_API_KEY: runtime });
+    const openai = report.vendors.find((entry) => entry.vendor === "openai");
+    expect(openai?.source).toBe("env");
+    expect(openai?.envVar).toBe("OPENAI_API_KEY");
+    expect(openai?.overrideNote).toContain("saved default account is not used");
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("using OPENAI_API_KEY from the environment");
+    expect(text).not.toContain(saved);
+    expect(text).not.toContain(runtime);
+  });
+
+  it("reports when a key file overrides a saved default account", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-shadow-file-"));
+    dirs.push(dir);
+    const saved = "sk-saved-openrouter-account-123456";
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({ credentials: { openrouter: { authMode: "apiKey", secret: saved, source: "manual" } } }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    writeFileSync(path.join(dir, "openrouter.key"), "sk-key-file-openrouter-987654\n", { encoding: "utf8", mode: 0o600 });
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    const openrouter = report.vendors.find((entry) => entry.vendor === "openrouter");
+    expect(openrouter?.source).toBe("key-file");
+    expect(openrouter?.keyFile).toBe(path.join(dir, "openrouter.key"));
+    expect(formatFastAuthStatus(report)).toContain("saved default account is not used");
+  });
+
+  it("reports unreadable providers and keyring stores", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-store-errors-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "providers.json"), "{ not valid json", { encoding: "utf8", mode: 0o600 });
+    writeFileSync(path.join(dir, "auth.json"), "[not an object]", { encoding: "utf8", mode: 0o600 });
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(report.credentialStoreErrors?.map((entry) => entry.path)).toEqual([
+      path.join(dir, "auth.json"),
+      path.join(dir, "providers.json")
+    ].sort());
+    expect(formatFastAuthStatus(report)).toContain("unreadable credential store");
+  });
+
   it("reads OmegaConnectStore secret/source credentials without leaking raw secrets", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-secret-"));
     dirs.push(dir);

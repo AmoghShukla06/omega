@@ -272,6 +272,9 @@ describe("the public read", () => {
   it("rate limits per token and per source address with a 429 that carries no detail", async () => {
     const f = await fixture(FILTER);
     const created = await f.create("alice", "run-a");
+    // The limiter counts per clock minute in the server's own process. All reads have to fall into one minute.
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
     let limited: Awaited<ReturnType<typeof f.raw>> | undefined;
     let served = 0;
     for (let i = 0; i < 80 && limited === undefined; i += 1) {

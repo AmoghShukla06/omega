@@ -23,19 +23,37 @@ export function isPlainConfigName(value: unknown): value is string {
   );
 }
 
-/** One warning for each of `backend` and `model` that {@link isPlainConfigName} refuses. `raw` is the file as parsed. */
+/** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
+export const MODEL_ID_MAX_CHARS = 2_048;
+
+/** The chat settings of a config file as parsed: under `chat`, or the file itself. */
+function chatSection(raw: Record<string, unknown>): Record<string, unknown> {
+  return raw["chat"] !== null && typeof raw["chat"] === "object"
+    ? (raw["chat"] as Record<string, unknown>)
+    : raw;
+}
+
+/** The `model` of a config file as parsed when it is longer than any model id, else `undefined`. */
+export function overlongConfigModel(raw: Record<string, unknown> | undefined): string | undefined {
+  const model = raw !== undefined ? chatSection(raw)["model"] : undefined;
+  return typeof model === "string" && model.length > MODEL_ID_MAX_CHARS ? model : undefined;
+}
+
+/**
+ * One warning for each of `backend` and `model` that {@link isPlainConfigName} refuses. `raw` is the file as parsed.
+ * A model that is too long has its own warning, whatever it holds.
+ */
 export function configNameDiagnostics(
   raw: Record<string, unknown> | undefined,
   source: ChatConfigDiagnosticSource,
   file: string,
 ): ChatConfigDiagnostic[] {
   if (raw === undefined) return [];
-  const chat =
-    raw["chat"] !== null && typeof raw["chat"] === "object"
-      ? (raw["chat"] as Record<string, unknown>)
-      : raw;
+  const chat = chatSection(raw);
+  const tooLong = overlongConfigModel(raw) !== undefined;
   return (["backend", "model"] as const)
     .filter((key) => typeof chat[key] === "string" && !isPlainConfigName(chat[key]))
+    .filter((key) => key !== "model" || !tooLong)
     .map((key) => ({
       code: "invalid-shape",
       source,

@@ -290,6 +290,45 @@ describe("chat startup runtime", () => {
     });
   });
 
+  // Bedrock has no default model. Its card named the backend as the model, and `--model bedrock` was then sent to AWS.
+  it.each<[string, readonly string[], Record<string, string>]>([
+    ["no --model", [], {}],
+    ["--model auto", ["--model", "auto"], {}],
+    ["an empty --model", ["--model", ""], {}],
+    ["a model saved for another backend", [], { backend: "openai", model: "gpt-4o" }]
+  ])("--backend bedrock with %s asks for a model id instead of naming the backend as one", async (_case, args, config) => {
+    const workspace = makeWorkspace();
+    writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify(config), "utf8");
+    const start = (json: readonly string[]) => resolveChatStartupRuntime(["--backend", "bedrock", ...args, ...json], {
+      workspace,
+      env: { OMEGA_HOME: makeWorkspace() } as NodeJS.ProcessEnv,
+      stdin: emptyInput(),
+      isTty: false
+    });
+    const restart = "omega chat --backend bedrock --model <id>";
+
+    const text = await start([]);
+    if (text.ok) throw new Error("bedrock started without a model");
+    expect(text.actionable.fixes).toEqual([{ label: "next", text: restart }]);
+    expect(text.message).toContain(restart);
+    expect(text.message).not.toMatch(/--model (bedrock|auto|gpt-4o|'|$)/mu);
+
+    const json = await start(["--json"]);
+    if (json.ok) throw new Error("bedrock started without a model");
+    const { setupRequired } = JSON.parse(json.message);
+    expect(setupRequired).toMatchObject({
+      backend: "bedrock",
+      model: "<id>",
+      activationHandoff: {
+        model: "<id>",
+        restartCommand: restart,
+        restartFromWorkspaceCommand: expect.stringMatching(/ --backend bedrock --model <id>$/u),
+        commandSequence: { startChat: restart }
+      }
+    });
+    expect(json.context.liveTerminalUx.model).toBe("<id>");
+  });
+
   it("returns a typed setup-required startup receipt in json mode", async () => {
     const workspace = makeWorkspace();
     const home = makeWorkspace();

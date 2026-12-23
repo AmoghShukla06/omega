@@ -3,14 +3,20 @@ import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import { connectHomeDir } from "../connect/store.js";
 import { applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
+import {
+  DEFAULT_PROFILE_NAME,
+  OMEGA_PROFILE_ENV,
+  connectHomeDir,
+  profileSlug
+} from "../connect/store.js";
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
-import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import type { ChatProfileSelection } from "./types.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { normalizeChatLocale, type ChatLocale } from "./locale.js";
 
 export interface ChatMcpServerConfig {
@@ -138,6 +144,8 @@ export interface ChatSandboxConfig {
 }
 
 export interface ChatConfig {
+  /** Profile selected by a project config; explicit OMEGA_PROFILE still wins. */
+  readonly profile?: string;
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
@@ -249,7 +257,7 @@ function readJsonFileWithDiagnostics(
       }]
     };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = jsonReadErrorText(error);
     return {
       raw: undefined,
       diagnostics: [{
@@ -371,6 +379,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     ? (raw.chat as Record<string, unknown>)
     : raw;
   const out: MutableChatConfig = {};
+  const profile = typeof chat.profile === "string" ? profileSlug(chat.profile) : undefined;
+  if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   if (isPlainConfigName(chat.model)) out.model = chat.model;
@@ -619,6 +629,23 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/** A `model` longer than any model id is left out, and the diagnostic says so without repeating it. */
+function withoutOverlongModel(config: ChatConfig, raw: Record<string, unknown> | undefined, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
+  const model = overlongConfigModel(raw);
+  if (model === undefined) return { config, diagnostics: [] };
+  const { model: _tooLong, ...rest } = config;
+  return {
+    config: rest,
+    diagnostics: [{
+      code: "invalid-shape",
+      source,
+      file,
+      path: "model",
+      message: `${source === "user" ? "User" : "Project"} chat config model not used: it has ${model.length} characters, and a model id has at most ${MODEL_ID_MAX_CHARS}.`
+    }]
+  };
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -638,8 +665,8 @@ export function loadChatConfigWithDiagnostics(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const user = pickChatConfig(userRead.raw);
-  const projectAsRead = pickChatConfig(projectRead.raw);
+  const { config: user, diagnostics: userModel } = withoutOverlongModel(pickChatConfig(userRead.raw), userRead.raw, "user", userFile);
+  const { config: projectAsRead, diagnostics: projectModel } = withoutOverlongModel(pickChatConfig(projectRead.raw), projectRead.raw, "project", projectFile);
   // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -671,7 +698,9 @@ export function loadChatConfigWithDiagnostics(
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
+      ...userModel,
       ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
+      ...projectModel,
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -957,6 +986,57 @@ export function augmentArgsWithConfig(launchArgs: readonly string[], config: Cha
 
 export function projectChatConfigPath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "chat.config.json");
+}
+
+/**
+ * Resolve the profile once at chat launch. A project may bind its chat to a profile in either the
+ * current project chat config or the compact `.omega/config.json` form; an explicit environment
+ * selection remains authoritative. The returned environment is immutable for this session, so
+ * background lanes and `/cd` relaunches cannot drift with the host-wide pointer.
+ *
+ * A profile scopes credentials, spend and memory, so a project binds one only in a trusted directory and only to a
+ * profile already registered; otherwise the saved or default profile applies and a `trust-withheld` diagnostic says so.
+ */
+export function resolveChatProfileEnvironment(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): {
+  readonly env: NodeJS.ProcessEnv;
+  readonly profile: ChatProfileSelection;
+  readonly diagnostics: readonly ChatConfigDiagnostic[];
+} {
+  const explicit = profileSlug(env[OMEGA_PROFILE_ENV] ?? "");
+  if (explicit !== undefined) {
+    return { env, profile: { name: explicit, source: "environment" }, diagnostics: [] };
+  }
+
+  const diagnostics: ChatConfigDiagnostic[] = [];
+  for (const file of [projectChatConfigPath(workspaceRoot), path.join(workspaceRoot, ".omega", "config.json")]) {
+    const project = pickChatConfig(readJsonFileSafely(file));
+    if (project.profile === undefined) continue;
+    if (directoryTrustAllowsRelaxations({ workspaceRoot, env }) && getProfile(env, project.profile) !== undefined) {
+      return {
+        env: { ...env, [OMEGA_PROFILE_ENV]: project.profile },
+        profile: { name: project.profile, source: "project" },
+        diagnostics: []
+      };
+    }
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "profile",
+      message: "Project chat config profile not used: this directory is not trusted or the profile is not registered."
+    });
+    break;
+  }
+
+  const saved = resolveActiveProfileName(env);
+  return {
+    env,
+    profile: { name: saved, source: saved === DEFAULT_PROFILE_NAME ? "default" : "saved" },
+    diagnostics
+  };
 }
 
 /**
@@ -1563,7 +1643,7 @@ export function persistUserChatTrajectDbConfig(
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { addedProviderModelArgs } from "./added-provider-model.js";
 import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
-import { configNameDiagnostics, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, overlongConfigModel, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
 
 /**
  * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,

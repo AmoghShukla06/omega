@@ -23,7 +23,7 @@
  *
  * REASONING HOSTS: core ModelRequest.reasoningEffort is the existing vendor-neutral request option.
  * Request low effort only when the injected provider advertises support; unknown/unsupported routes
- * receive no extra option. The 2048 generated-token ceiling leaves room for the pool100 label list,
+ * receive no extra option. The 4096 generated-token ceiling leaves room for the pool100 label list,
  * but a low-effort hint is not a numeric thinking guarantee. Native output-limit stops and partial
  * lists are failed selections, never silently accepted. One identical-request retry shares the
  * configured deadline (20 seconds by default) and, in local stores, must pass a fresh protected dispatch check.
@@ -117,7 +117,7 @@ export interface ModelMemorySelectorOptions {
   /**
    * Maximum tokens in the model's reply, which lists the chosen candidate ids.
    *
-   * @default 2048
+   * @default 4096
    */
   readonly maxOutputTokens?: number;
   /**

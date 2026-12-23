@@ -212,3 +212,20 @@ function presetOnWire(body: JsonObject): boolean {
   return (Object.hasOwn(body, "preset") && body.preset !== undefined)
     || [body.model, ...models].some((id) => typeof id === "string" && id.includes("@preset/"));
 }
+
+/**
+ * For a provider whose requests may or may not be charged for cache writes, keyed by its `hardBudget`: whether this
+ * request can cause one. A hard budget asks before it reserves, so a call that cannot write to the cache is not held to
+ * the cache-write rate. A provider without an entry is reserved at the highest rate its price carries.
+ */
+export const hardBudgetCacheWriteChecks = new WeakMap<object, (request: ModelRequest) => boolean>();
+
+/**
+ * Whether an OpenRouter Chat Completions body for a `google/gemini*` model can be charged for a cache write: OpenRouter
+ * charges for one only when the body carries a `cache_control` marker. Read from the body Omega builds, with its markers
+ * placed: a caller's own `fetch` can still change it. True for another model on the wire, such as one set by `extraBody`.
+ */
+export function geminiBodyWritesCache(body: JsonObject): boolean {
+  if (typeof body.model !== "string" || !body.model.startsWith("google/gemini")) return true;
+  return JSON.stringify(body).includes('"cache_control":');
+}

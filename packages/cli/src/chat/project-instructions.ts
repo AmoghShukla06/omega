@@ -88,6 +88,17 @@ export function createProjectInstructionSlashCommand<Ctx>(
   };
 }
 
+export interface ChatProjectInstructionSnapshot {
+  readonly status: ChatProjectInstructionStatus;
+  readonly text: string | undefined;
+}
+
+/** Read the current instruction files and render the exact system-prompt section in one snapshot. */
+export function collectProjectInstructionSnapshot(input: ProjectInstructionInput): ChatProjectInstructionSnapshot {
+  const status = collectProjectInstructions(input);
+  return { status, text: projectInstructionSystemText(status) };
+}
+
 export function collectProjectInstructions(input: ProjectInstructionInput): ChatProjectInstructionStatus {
   const sources: ChatProjectInstructionSource[] = [];
   let appliedChars = 0;

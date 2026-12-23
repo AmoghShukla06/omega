@@ -21,7 +21,7 @@ function leftovers(): string[] {
 function sandbox(extra: Record<string, unknown> = {}): DockerSandbox {
   return new DockerSandbox({
     mode: "docker", image: IMAGE, root, network: "none", inheritEnv: false,
-    commandAllowlist: ["sh", "cat", "ls"], memory: "64m", cpus: 0.5, timeoutMs: 20_000, ...extra
+    memory: "64m", cpus: 0.5, timeoutMs: 20_000, ...extra
   } as never);
 }
 
@@ -76,30 +76,37 @@ describe.skipIf(!live)("DockerSandbox (live container)", { timeout: 120_000 }, (
 
   it("kills a command at its timeout and leaves no container behind", async () => {
     const t0 = Date.now();
-    const r = await sandbox({ timeoutMs: 2000 }).run({ command: "sh", args: ["-c", "sleep 60"] });
+    const r = await sandbox({ timeoutMs: 2000 }).run({ command: "sh", args: ["-c", "echo started; sleep 60"] });
     expect(r.timedOut).toBe(true);
+    expect(r.stdout).toContain("started");
     expect(Date.now() - t0).toBeLessThan(30_000);
     expect(leftovers()).toEqual([]);
   }, 60_000);
 
   it("an abort cancels a running container run and cleans up", async () => {
     const controller = new AbortController();
-    setTimeout(() => controller.abort(), 1500);
-    const settled = await sandbox().run({ command: "sh", args: ["-c", "sleep 60"], signal: controller.signal })
-      .then((r) => ({ r }), (error: unknown) => ({ error }));
-    if ("r" in settled) expect(settled.r.cancelled).toBe(true);
+    // Abort only once the command runs in its container: it says so in the mounted root.
+    const running = sandbox().run({ command: "sh", args: ["-c", "echo up > running.txt; sleep 60"], signal: controller.signal });
+    await expect.poll(() => readFile(path.join(root, "running.txt"), "utf8").catch(() => ""), { timeout: 20_000 }).toBe("up\n");
+    expect(leftovers()).toHaveLength(1);
+    controller.abort();
+    expect((await running).cancelled).toBe(true);
     expect(leftovers()).toEqual([]);
   }, 60_000);
 
-  it("the memory limit is enforced: allocating past 64m is killed, not served", async () => {
-    const r = await sandbox().run({
-      command: "sh",
-      args: ["-c", "head -c 200000000 /dev/zero | tr '\\0' 'x' | (cat > /dev/null; true); x=$(head -c 150000000 /dev/zero | tr '\\0' 'x'); echo len=${#x}"]
-    });
-    expect(r.stdout).not.toContain("len=150000000");
+  it("the memory limit is enforced: allocating past it is killed, and the same line works with more memory", async () => {
+    const line = { command: "sh", args: ["-c", "x=$(head -c 150000000 /dev/zero | tr '\\0' 'x'); echo len=${#x}"] };
+    const limited = await sandbox().run(line);
+    expect(limited.exitCode).not.toBe(0);
+    expect(limited.stdout).not.toContain("len=150000000");
+    expect((await sandbox({ memory: "1g" }).run(line)).stdout).toContain("len=150000000");
   }, 60_000);
 
-  it("a command off the allowlist never starts a container", async () => {
-    await expect(sandbox().run({ command: "wget", args: ["x"] })).rejects.toThrow();
+  it("a command off the allowlist never starts a container, nor does a program inside a shell line", async () => {
+    const s = sandbox({ commandAllowlist: ["sh", "cat"] });
+    await expect(s.run({ command: "wget", args: ["x"] })).rejects.toThrow(/not in commandAllowlist: wget/u);
+    await expect(s.run({ command: "sh", args: ["-c", "echo made > off-list.txt; sleep 1"] })).rejects.toThrow(/not in commandAllowlist: sleep/u);
+    await expect(readFile(path.join(root, "off-list.txt"))).rejects.toThrow(/ENOENT/u);
+    expect(leftovers()).toEqual([]);
   });
 });

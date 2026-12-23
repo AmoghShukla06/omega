@@ -46,8 +46,10 @@ import {
   type TranscriptTurnCount
 } from "./transcript-turns.js";
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import type { ChatCacheTurn } from "./turn-cost.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
+import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
@@ -73,9 +75,17 @@ export interface ChatUsageAccounting {
   readonly priced: boolean;
   readonly unpricedTurns: number;
   readonly unpricedReasons: readonly string[];
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheWrite1hInputTokens?: number;
+  readonly cacheSavingsUsd?: number;
+  readonly lastCacheTurn?: ChatCacheTurn;
+  readonly cacheMissNotice?: string;
+  readonly lastCacheModel?: string;
   /** ChatSentinel's cumulative billed totals, including thinking tokens where reported. */
   readonly billedTotalTokens: number;
   readonly billedTotalCostUsd: number;
+  readonly usage?: ChatSessionUsageBreakdown | undefined;
 }
 /** The metadata key under which the operator-set session title (`/title`) is persisted (QA #9). */
 const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle";
@@ -335,6 +345,33 @@ export function findChatSessionRecord(
 }
 
 /** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
+function restoreUsageBucket(value: unknown): { requests: number; inputTokens: number; outputTokens: number } | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const bucket = value as Record<string, unknown>;
+  return typeof bucket.requests === "number" && Number.isSafeInteger(bucket.requests) && bucket.requests >= 0 &&
+    typeof bucket.inputTokens === "number" && Number.isSafeInteger(bucket.inputTokens) && bucket.inputTokens >= 0 &&
+    typeof bucket.outputTokens === "number" && Number.isSafeInteger(bucket.outputTokens) && bucket.outputTokens >= 0
+    ? { requests: bucket.requests, inputTokens: bucket.inputTokens, outputTokens: bucket.outputTokens } : undefined;
+}
+
+function restoreSessionUsage(value: unknown): ChatSessionUsageBreakdown | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (raw.protocol !== "omega-chat-usage/v1") return undefined;
+  const lead = restoreUsageBucket(raw.lead);
+  const side = raw.side;
+  if (lead === undefined || side === null || typeof side !== "object" || Array.isArray(side)) return undefined;
+  const sideRaw = side as Record<string, unknown>;
+  const lanes = restoreUsageBucket(sideRaw.lanes);
+  const compaction = restoreUsageBucket(sideRaw.compaction);
+  const recovery = restoreUsageBucket(sideRaw.recovery);
+  const failover = restoreUsageBucket(sideRaw.failover);
+  const society = restoreUsageBucket(sideRaw.society);
+  const other = restoreUsageBucket(sideRaw.other);
+  if (lanes === undefined || compaction === undefined || recovery === undefined || failover === undefined || society === undefined || other === undefined) return undefined;
+  return { protocol: "omega-chat-usage/v1", lead, side: { lanes, compaction, recovery, failover, society, other } };
+}
+
 export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageAccounting | undefined {
   const value = record.metadata?.[CHAT_USAGE_ACCOUNTING_METADATA_KEY];
   if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -351,6 +388,8 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     typeof raw.billedTotalTokens !== "number" || !Number.isSafeInteger(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
     typeof raw.billedTotalCostUsd !== "number" || !Number.isFinite(raw.billedTotalCostUsd) || raw.billedTotalCostUsd < 0
   ) return undefined;
+  const usage = raw.usage === undefined ? undefined : restoreSessionUsage(raw.usage);
+  if (raw.usage !== undefined && usage === undefined) return undefined;
   return {
     protocol: CHAT_USAGE_ACCOUNTING_PROTOCOL,
     version: CHAT_USAGE_ACCOUNTING_VERSION,
@@ -360,8 +399,13 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     priced: raw.priced,
     unpricedTurns: raw.unpricedTurns,
     unpricedReasons: [...raw.unpricedReasons],
+    ...(typeof raw.cacheReadInputTokens === "number" && Number.isSafeInteger(raw.cacheReadInputTokens) && raw.cacheReadInputTokens >= 0 ? { cacheReadInputTokens: raw.cacheReadInputTokens } : {}),
+    ...(typeof raw.cacheWriteInputTokens === "number" && Number.isSafeInteger(raw.cacheWriteInputTokens) && raw.cacheWriteInputTokens >= 0 ? { cacheWriteInputTokens: raw.cacheWriteInputTokens } : {}),
+    ...(typeof raw.cacheWrite1hInputTokens === "number" && Number.isSafeInteger(raw.cacheWrite1hInputTokens) && raw.cacheWrite1hInputTokens >= 0 ? { cacheWrite1hInputTokens: raw.cacheWrite1hInputTokens } : {}),
+    ...(typeof raw.cacheSavingsUsd === "number" && Number.isFinite(raw.cacheSavingsUsd) && raw.cacheSavingsUsd >= 0 ? { cacheSavingsUsd: raw.cacheSavingsUsd } : {}),
     billedTotalTokens: raw.billedTotalTokens,
-    billedTotalCostUsd: raw.billedTotalCostUsd
+    billedTotalCostUsd: raw.billedTotalCostUsd,
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 
@@ -375,8 +419,13 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
     priced: false,
     unpricedTurns: 0,
     unpricedReasons: [],
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    cacheWrite1hInputTokens: 0,
+    cacheSavingsUsd: 0,
     billedTotalTokens: 0,
-    billedTotalCostUsd: 0
+    billedTotalCostUsd: 0,
+    usage: zeroChatSessionUsage()
   };
 }
 
@@ -711,13 +760,15 @@ export async function persistWorkflowReceipt(
     // own persisted workflow receipt.
     await serializeWorkflowReceiptWrite(store, recordId, async () => {
       if (options.isCurrent?.() === false) return;
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
-            ? null
-            : normalized as unknown as JsonValue
-        }
-      });
+      const metadata: JsonObject = {
+        [CHAT_WORKFLOW_RECEIPT_METADATA_KEY]: normalized === undefined
+          ? null
+          : normalized as unknown as JsonValue
+      };
+      // Most turns end with the receipt of the turn before: the record holds it already, so the whole chat is not written
+      // again for it. A fail-closed receipt authorizes an answer and is always written.
+      if (options.failClosed !== true && store instanceof ChatSessionStoreV2 && await store.holdsMetadata(recordId, metadata)) return;
+      await store.update(recordId, { metadata });
     });
   } catch (error) {
     if (options.failClosed === true) {
