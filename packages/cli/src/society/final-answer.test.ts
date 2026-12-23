@@ -178,3 +178,29 @@ describe("presentSocietyFinalAnswer", () => {
     expect(presentSocietyFinalAnswer("   ")).toBe("");
   });
 });
+
+describe("a long answer's status lines", () => {
+  it("are taken off with the blanks around them", () => {
+    const status = "The task tree is still running.";
+    expect(stripTaskTreeStatusPreamble(`  \n${status}\n\n ${status} The answer is 4.  `)).toBe("The answer is 4.  ");
+    expect(stripTaskTreeStatusPreamble(` ${status} `)).toBe("");
+    expect(stripTaskTreeStatusPreamble(" The answer is 4.")).toBe(" The answer is 4.");
+  });
+
+  it("are looked for in step with the length of the answer", () => {
+    const long = `${" ".repeat(200_000)}x`;
+    costsLessThanReading(long, 500, () => expect(stripTaskTreeStatusPreamble(long) === long).toBe(true));
+  });
+});
+
+/** Runs `work` and expects it to take less time than reading `text` one character at a time, `passes` times over. */
+function costsLessThanReading(text: string, passes: number, work: () => unknown): void {
+  let seen = 0;
+  const readFrom = performance.now();
+  for (let pass = 0; pass < passes; pass += 1) for (let at = 0; at < text.length; at += 1) seen += text.charCodeAt(at);
+  const reading = performance.now() - readFrom;
+  expect(seen).toBeGreaterThan(0);
+  const workFrom = performance.now();
+  work();
+  expect(performance.now() - workFrom).toBeLessThan(reading);
+}
