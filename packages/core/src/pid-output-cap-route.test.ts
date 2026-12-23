@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   createProviderFailover,
+  createRetryingModelProvider,
   InMemoryTraceSink,
   type ModelProvider,
+  modelRouter,
   OmegaRuntime,
   PidBudgetController,
   ProviderRegistry,
   resolvePidBudgetControllerOptionsFromEnv,
   StructuredResponsesProvider,
   withModelFallback,
+  withModelFallbacks,
 } from "./index.js";
 
 const agent = {
@@ -252,6 +255,95 @@ describe("the budget controller's output cap", () => {
       );
 
       // $0.01 less $0.0001 of input leaves 495 output tokens at $20 per million.
+      expect(caps).toEqual([495]);
+    },
+  );
+
+  const outage: ModelProvider = {
+    id: "outage",
+    supports: ["text"],
+    honorsMaxOutputTokens: true,
+    async generate() {
+      throw Object.assign(new Error("unavailable"), { status: 503 });
+    },
+  };
+
+  it.each([
+    ["withModelFallbacks", (route: ModelProvider) => withModelFallbacks(outage, [route])],
+    ["modelRouter", (route: ModelProvider) => modelRouter({ providers: [route] })],
+    [
+      "a retry around modelRouter",
+      (route: ModelProvider) => createRetryingModelProvider(modelRouter({ providers: [route] })),
+    ],
+  ])("is left out when %s can reach a route that refuses capped requests", async (_name, chain) => {
+    const { bodies, runtime } = setup(false, (route) => ({ ...chain(route), id: "login-route" }));
+    const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+    const result = await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+    expect(result.content).toBe("Hello.");
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) expect(body).not.toHaveProperty("max_output_tokens");
+  });
+
+  it.each([
+    ["withModelFallbacks", (route: ModelProvider) => withModelFallbacks(route, [backup({})])],
+    ["modelRouter", (route: ModelProvider) => modelRouter({ providers: [route, backup({})] })],
+  ])("is still sent through %s when no route refuses capped requests", async (_name, chain) => {
+    const { bodies, runtime } = setup(true, (route) => ({ ...chain(route), id: "login-route" }));
+    const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+    await runtime.run(agent, { input: "Say hello." }, { pidBudgetController });
+
+    expect(bodies[0]?.max_output_tokens).toEqual(expect.any(Number));
+  });
+
+  it.each([
+    ...chains,
+    [
+      "withModelFallbacks",
+      ([first, ...rest]: readonly ModelProvider[]) => withModelFallbacks(first!, rest),
+    ],
+    [
+      "modelRouter",
+      (members: readonly ModelProvider[]) => modelRouter({ id: "paid", providers: members }),
+    ],
+  ])(
+    "a hard spend budget still runs and limits %s with a backup that refuses capped requests",
+    async (_name, chain) => {
+      const caps: (number | undefined)[] = [];
+      const paid: ModelProvider = {
+        id: "paid",
+        supports: ["text"],
+        billing: "paid",
+        honorsMaxOutputTokens: true,
+        hardBudget: { estimateInputTokens: () => 100 },
+        async generate(request) {
+          caps.push(request.maxOutputTokens);
+          return {
+            content: "Hello.",
+            usage: { inputTokens: 100, outputTokens: 5, totalTokens: 105 },
+          };
+        },
+      };
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(
+          chain([paid, backup({ honorsMaxOutputTokens: false })]),
+        ),
+        spendBudget: {
+          maxRunUsd: 0.01,
+          priceTable: { paid: { inputPerMillionUsd: 1, outputPerMillionUsd: 20 } },
+        },
+      });
+      const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
+
+      const result = await runtime.run(
+        { ...agent, model: "paid" },
+        { input: "Say hello." },
+        { pidBudgetController },
+      );
+
+      expect(result.content).toBe("Hello.");
       expect(caps).toEqual([495]);
     },
   );
