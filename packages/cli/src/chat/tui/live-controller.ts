@@ -6749,7 +6749,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ?? valueAfter(options.args, "--workspace-id");
 
         const scheduleTaskTool = createScheduleTaskTool((spec) => admitAndSchedule(spec, "model"));
-        setMcpWarningSink((text) => { if (!shownMcpWarnings.has(text)) { shownMcpWarnings.add(text); h.onMessage({ id: `mcp-warning-${createIdentifierSuffix()}`, role: "system", text }); } });
+        if (options.headless !== true) setMcpWarningSink((text) => { if (!shownMcpWarnings.has(text)) { shownMcpWarnings.add(text); h.onMessage({ id: `mcp-warning-${createIdentifierSuffix()}`, role: "system", text }); } });
         const toolRuntime = await startupStep("loading chat tools and MCP servers", createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           getSessionSpend: () => sessionSpendFn(),

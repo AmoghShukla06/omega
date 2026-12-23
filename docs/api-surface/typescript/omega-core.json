@@ -4831,7 +4831,7 @@
   {"id":"typescript:omega-core/index/McpSseClient","kind":"class","signature":"10d4b068ea98f1fc","doc":"07e43f7f72f5250a","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/McpSseClientOptions","kind":"interface","signature":"90c78f1f2295a055","doc":"29439375d0045fc2","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/McpStdioClient","kind":"class","signature":"2e93998ef597d3f8","doc":"7dddfbfef0b5ab7c","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/McpStdioClientOptions","kind":"interface","signature":"5ed4bfc879e0301d","doc":"2ee3b020e5404019","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/McpStdioClientOptions","kind":"interface","signature":"643e92e252e32d98","doc":"19f0e2aae463b3de","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/McpStdioServeOptions","kind":"interface","signature":"3c61e028f8e05704","doc":"8fa1c84969a4f6fa","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/McpStdioServer","kind":"interface","signature":"8e3af5e58e761bfd","doc":"10990ea8e0b33fcb","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/McpTool","kind":"interface","signature":"bc666397a6ae0686","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
