@@ -21,6 +21,7 @@
       "packages/cli/src/chat/config.ts:197-209": [{ "text": "/**", "sha": "f55730a112eb" }],
       "packages/cli/src/chat/config.ts:698-705": [{ "text": "// The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields", "sha": "689850a26d86" }],
       "packages/cli/src/chat/directory-trust-argv.ts:155-221": [{ "text": "* Record an argv-asserted decision: the answer for a directory that has none yet, or (TUI-B08) a", "sha": "5126d8bd54bc" }],
+      "packages/cli/src/chat/directory-trust-command.ts:103-195": [{ "text": "export async function trustDirectoryCommand(args: readonly string[], io: TrustDirectoryCommandIo = processIo()): Promise<number> {", "sha": "dd9db35eebe2" }],
       "packages/cli/src/chat/directory-trust-line-card.ts:45-78": [{ "text": "\"Not decided: this folder stays undecided, so this session runs reduced (answer not saved). The next launch here asks again.\";", "sha": "7980c9909234" }],
       "packages/cli/src/chat/directory-trust-preview.ts:18-34": [{ "text": "export function directoryTrustPreview(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): readonly string[] {", "sha": "064b5c7a004b" }],
       "packages/cli/src/chat/directory-trust.ts:421-434": [{ "text": "export function directoryTrustAllowsRelaxations(input: {", "sha": "4a76e12e2d12" }],

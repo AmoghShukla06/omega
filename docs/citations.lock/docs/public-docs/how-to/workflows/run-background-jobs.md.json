@@ -3,9 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/run-background-jobs.md": {
-      "packages/cli/src/cli-main.ts:1569-1599": [{ "text": "", "sha": "095660294e90" }],
-      "packages/cli/src/cli-main.ts:1570": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
-      "packages/cli/src/cli-main.ts:5942": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
+      "packages/cli/src/cli-main.ts:1716-1766": [{ "text": "if (hasFlag(args, \"--durable\")) {", "sha": "1d9f9ee54c35" }],
+      "packages/cli/src/cli-main.ts:1717": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
+      "packages/cli/src/cli-main.ts:6070-6180": [{ "text": "async function worker(args: string[]): Promise<number> {", "sha": "e7742b630755" }],
+      "packages/cli/src/cli-main.ts:6080": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
+      "packages/cli/src/cli-main.ts:6192-6198": [{ "text": "function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: number; readonly explicit: boolean } {", "sha": "814b0857b844" }],
       "packages/core/src/agent-contract.ts:1007-1014": [{ "text": "} catch {", "sha": "a120da29656a" }],
       "packages/core/src/agent-contract.ts:478-484": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runs.ts:1093-1145": [{ "text": "} catch (error) {", "sha": "2e882987f196" }, { "text": "} catch (error) {", "sha": "2e882987f196" }],
