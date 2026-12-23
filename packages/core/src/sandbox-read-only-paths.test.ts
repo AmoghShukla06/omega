@@ -323,6 +323,8 @@ describe("DockerSandbox readOnlyPaths", () => {
       await sandbox.run(bash("ls settings"));
       expect(mounted(docker.createArgs())).toEqual([".env", "modules", "settings"]);
       expect((await failureOf(sandbox.run(bash("echo x > settings/new.json")))).message).toMatch(/read-only path: settings\/new\.json$/u);
+      // In code that quotes it the name is not a word of the command, as in a LocalSandbox.
+      expect((await sandbox.run(bash(`node -e "save({out:'settings/new.json','b'})"`))).exitCode).toBe(0);
     });
 
     it("lets a command use Git's words for leaving a file out, and holds a file that is really named so", async () => {
