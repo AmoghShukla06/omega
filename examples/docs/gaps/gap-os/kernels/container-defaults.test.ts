@@ -1,6 +1,7 @@
 // The container provider's hardened defaults, keyless and without a container runtime: the resolved
 // policy and the run arguments are computed, not executed.
 import assert from "node:assert/strict";
+import { basename } from "node:path";
 import { test } from "node:test";
 import { main } from "./container-defaults.ts";
 
@@ -10,7 +11,7 @@ test("with nothing set, a container runs with no network, a read-only root and n
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js"
   ]);
-  assert.equal(policy.binaryPath, "docker");
+  assert.match(basename(policy.binaryPath), /^(?:docker|podman)$/u, "the CLI installed on this host is used");
   assert.equal(policy.user, undefined, "user: null keeps the image's default user");
   assert.ok(argv.includes("--rm"), "the container is removed when the command ends");
   assert.ok(argv.includes("/srv/omega/ws-1:/workspace"), "only the workspace is mounted");

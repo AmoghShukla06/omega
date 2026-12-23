@@ -9,7 +9,7 @@ Omega ships a full JSON-RPC 2.0 over stdio **Agent Client Protocol (ACP)** serve
 | `initialize` | Client -> Agent | Negotiates `protocolVersion` and advertises Omega capabilities |
 | `session/new` | Client -> Agent | Creates a workspace-scoped session (`cwd`, `mode`, `mcpServers`) |
 | `session/load` | Client -> Agent | Resumes an existing session and replays assistant history |
-| `session/set_mode` | Client -> Agent | Switches between `default`, `auto-edit`, `plan`, and `read-only` |
+| `session/set_mode` | Client -> Agent | Switches between `default`, `auto-edit`, `plan`, `read-only`, and `full-access` |
 | `session/prompt` | Client -> Agent | Sends text, file context (`resource`), links, and images |
 | `session/update` | Agent -> Client | Streams `agent_message_chunk`, `agent_thought_chunk`, `plan`, `tool_call`, and diff `tool_call_update` |
 | `session/request_permission` | Agent -> Client | Prompts the editor before applying risky edits or commands |
@@ -41,7 +41,7 @@ Load `integrations/acp/neovim-acp.lua` in your ACP plugin configuration (`codeco
 
 ### JetBrains IDEs
 
-Point your ACP agent plugin at `integrations/acp/jetbrains-acp.json` (stdio command: `node /path/to/omega/integrations/acp/omega-acp.mjs`).
+Copy `integrations/acp/jetbrains-acp.json` to `~/.jetbrains/acp.json`, or paste its contents into the file created by **AI Chat > Add Custom Agent**. Make sure the `omega` CLI is on the `PATH` inherited by the IDE; JetBrains starts it as `omega acp`.
 
 ### Emacs
 

@@ -31,11 +31,11 @@ type Block =
   | { readonly kind: "number"; readonly indent: string; readonly number: string; readonly inline: readonly Inline[] }
   | { readonly kind: "blank"; readonly raw: string };
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
-const HEADING_LINE = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,}(?!~))([^`]*)$/;
+const HEADING_LINE = /^ {0,3}#{1,6}[ \t]+(?![ \t])(|.*?[^ \t\n\r\u2028\u2029])(?:[ \t]+#+)?[ \t]*$/;
 const QUOTE_LINE = /^ {0,3}>[ \t]?(.*)$/;
-const BULLET_LINE = /^([ \t]*)[-*+][ \t]+(.*)$/;
-const NUMBER_LINE = /^([ \t]*)(\d{1,9})[.)][ \t]+(.*)$/;
+const BULLET_LINE = /^([ \t]*)[-*+][ \t]+(?![ \t])(.*)$/;
+const NUMBER_LINE = /^([ \t]*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/;
 /** A code block's language label as Telegram's `language-…` class takes it; anything else is dropped. */
 const LANGUAGE_WORD = /^[A-Za-z0-9_+#.-]{1,32}$/;
 const WORD_CHARACTER = /^[\p{L}\p{N}_]$/u;

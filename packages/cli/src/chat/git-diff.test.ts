@@ -145,7 +145,7 @@ describe("computeReviewDiff", () => {
     writeFileSync(path.join(repo, "untracked.txt"), "shown\n");
     writeFileSync(path.join(repo, ".env"), "left-out\n");
 
-    const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted"), undefined, [":(exclude,literal).env"]);
+    const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted"), undefined, async () => [":(exclude,literal).env"]);
     expect(result.ok).toBe(true);
     expect(result.diff).toContain("+shown");
     expect(result.diff).not.toContain("left-out");

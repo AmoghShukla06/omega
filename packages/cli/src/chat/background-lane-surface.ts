@@ -6,11 +6,27 @@ import {
   formatBackgroundArtifact,
   formatBackgroundMergeUnavailable,
   formatBackgroundTasks,
-  type ChatBackgroundTask
+  type ChatBackgroundTask,
 } from "./background-tasks.js";
-import type { ChatBackgroundContinueRequest, ChatBackgroundContinueResult, ChatBackgroundFollowResult } from "./background-runtime.js";
-import { backgroundMergeWorkspaceNote, formatBackgroundMergeOutsideLines } from "./background-worktree-base.js";
-import { CHAT_SUBAGENTS, CHAT_TEAM_COMMAND_REFERENCE, type ChatSubAgentDescriptor } from "./subagents.js";
+import type {
+  ChatBackgroundContinueRequest,
+  ChatBackgroundContinueResult,
+  ChatBackgroundFollowResult,
+} from "./background-runtime.js";
+import {
+  formatBackgroundWorktreeAction,
+  type BackgroundWorktreeAction,
+  type BackgroundWorktreeActionResult,
+} from "./background-worktree-actions.js";
+import {
+  backgroundMergeWorkspaceNote,
+  formatBackgroundMergeOutsideLines,
+} from "./background-worktree-base.js";
+import {
+  CHAT_SUBAGENTS,
+  CHAT_TEAM_COMMAND_REFERENCE,
+  type ChatSubAgentDescriptor,
+} from "./subagents.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
@@ -45,6 +61,11 @@ export interface BackgroundLaneSlashCommandsInput {
   readonly resumeBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly cancelBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly routeMergeTask: (id: string) => BackgroundMergeRoute | BackgroundMergeUnavailable;
+  /** Open a live lane worktree in a shell or the configured editor. */
+  readonly openWorktree?: (
+    task: ChatBackgroundTask,
+    action: BackgroundWorktreeAction,
+  ) => Promise<BackgroundWorktreeActionResult>;
   /**
    * The chat's workspace. From a subfolder of the repository, `/merge-task` tells the merge turn how the lane's
    * paths read here and names the changes outside the subfolder, with the redo from the repository root.
@@ -60,14 +81,20 @@ export interface BackgroundLaneSlashCommandsInput {
    * its next attempt once it settled. Without it (a runtime double that predates it) the command still
    * answers: `not_found` for an unknown id, otherwise `background_runtime_not_ready`.
    */
-  readonly continueBackgroundTask?: (request: ChatBackgroundContinueRequest) => Promise<ChatBackgroundContinueResult>;
-  readonly followBackgroundTask?: (id: string, onOutput: (text: string) => void, signal?: AbortSignal) => Promise<ChatBackgroundFollowResult>;
+  readonly continueBackgroundTask?: (
+    request: ChatBackgroundContinueRequest,
+  ) => Promise<ChatBackgroundContinueResult>;
+  readonly followBackgroundTask?: (
+    id: string,
+    onOutput: (text: string) => void,
+    signal?: AbortSignal,
+  ) => Promise<ChatBackgroundFollowResult>;
   readonly getSignal?: () => AbortSignal | undefined;
   readonly onFollowOutput?: (text: string) => void;
 }
 
 export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlashContext>(
-  input: BackgroundLaneSlashCommandsInput
+  input: BackgroundLaneSlashCommandsInput,
 ): readonly ChatSlashCommand<Ctx>[] {
   return [
     {
@@ -84,11 +111,17 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
         const parsed = parseBackgroundStartArgs(input, line, slashToken(line) || "/background");
         if (!parsed.ok) {
           const roster = (input.subagents ?? CHAT_SUBAGENTS).map((agent) => agent.id);
-          writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, { ...commandUsage("/background"), validAgentIds: roster }));
+          writeOut(
+            input.io,
+            formatBackgroundLaneCommandError(line, parsed, {
+              ...commandUsage("/background"),
+              validAgentIds: roster,
+            }),
+          );
           return;
         }
         await input.startBackgroundTask(parsed.rest, parsed.json);
-      }
+      },
     },
     {
       name: "/tasks",
@@ -99,19 +132,28 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
       run: async (line) => {
         const parsed = parseJsonOnlyBackgroundArgs(input, line, slashToken(line) || "/tasks");
         if (!parsed.ok) {
-          writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/tasks")));
+          writeOut(
+            input.io,
+            formatBackgroundLaneCommandError(line, parsed, commandUsage("/tasks")),
+          );
           return;
         }
         await input.waitForRunningBackgroundTasks(100);
-        const sourced = input.taskSources === undefined || input.taskSources.length === 0
-          ? { tasks: [], errors: [] }
-          : await listChatTaskSources(input.taskSources);
-        writeOut(input.io, formatBackgroundTasks(input.getBackgroundTasks(), parsed.json, {
-          ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {}),
-          ...(sourced.tasks.length > 0 ? { externalTasks: sourced.tasks } : {}),
-          ...(sourced.errors.length > 0 ? { taskSourceErrors: sourced.errors } : {})
-        }));
-      }
+        const sourced =
+          input.taskSources === undefined || input.taskSources.length === 0
+            ? { tasks: [], errors: [] }
+            : await listChatTaskSources(input.taskSources);
+        writeOut(
+          input.io,
+          formatBackgroundTasks(input.getBackgroundTasks(), parsed.json, {
+            ...(input.getLastWorkflowReceipt !== undefined
+              ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) }
+              : {}),
+            ...(sourced.tasks.length > 0 ? { externalTasks: sourced.tasks } : {}),
+            ...(sourced.errors.length > 0 ? { taskSourceErrors: sourced.errors } : {}),
+          }),
+        );
+      },
     },
     {
       name: "/resume-task",
@@ -121,11 +163,14 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
       run: async (line) => {
         const parsed = parseOneIdBackgroundArgs(input, line, "/resume-task");
         if (!parsed.ok) {
-          writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/resume-task")));
+          writeOut(
+            input.io,
+            formatBackgroundLaneCommandError(line, parsed, commandUsage("/resume-task")),
+          );
           return;
         }
         writeOut(input.io, await input.resumeBackgroundTask(parsed.id, parsed.json));
-      }
+      },
     },
     {
       name: "/cancel-task",
@@ -137,15 +182,19 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
         const token = slashToken(line) || "/cancel-task";
         const parsed = parseOneIdBackgroundArgs(input, line, token);
         if (!parsed.ok) {
-          writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/cancel-task")));
+          writeOut(
+            input.io,
+            formatBackgroundLaneCommandError(line, parsed, commandUsage("/cancel-task")),
+          );
           return;
         }
         writeOut(input.io, await input.cancelBackgroundTask(parsed.id, parsed.json));
-      }
+      },
     },
     {
       name: "/task",
-      summary: "show or follow one background lane — /task <id> [--follow]",
+      summary:
+        "show or follow one background lane, or open its worktree — /task <id> [--follow|shell|open]",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
@@ -160,14 +209,25 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
             else writeOut(input.io, text);
           };
           if (input.followBackgroundTask === undefined) {
-            emit(parsed.json ? `${JSON.stringify({ followTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: parsed.id, reason: "background_runtime_not_ready" } })}\n` : `\n  Live follow is unavailable for ${parsed.id}.\n`);
+            emit(
+              parsed.json
+                ? `${JSON.stringify({ followTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: parsed.id, reason: "background_runtime_not_ready" } })}\n`
+                : `\n  Live follow is unavailable for ${parsed.id}.\n`,
+            );
             return;
           }
           // A sink that shows each call as its own row (the TUI) gets whole lines, not one row per token.
-          const lines = input.onFollowOutput === undefined ? undefined : createFollowLineBuffer(input.onFollowOutput);
+          const lines =
+            input.onFollowOutput === undefined
+              ? undefined
+              : createFollowLineBuffer(input.onFollowOutput);
           let result: ChatBackgroundFollowResult;
           try {
-            result = await input.followBackgroundTask(parsed.id, lines?.push ?? emit, input.getSignal?.());
+            result = await input.followBackgroundTask(
+              parsed.id,
+              lines?.push ?? emit,
+              input.getSignal?.(),
+            );
           } finally {
             lines?.end();
           }
@@ -175,8 +235,52 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        writeOut(input.io, formatBackgroundArtifact(findBackgroundTask(input.getBackgroundTasks(), parsed.id), parsed.json));
-      }
+        const task = findBackgroundTask(input.getBackgroundTasks(), parsed.id);
+        if (parsed.action === undefined) {
+          writeOut(input.io, formatBackgroundArtifact(task, parsed.json));
+          return;
+        }
+        if (task === undefined) {
+          writeOut(
+            input.io,
+            formatBackgroundWorktreeAction(
+              parsed.id,
+              {
+                ok: false,
+                action: parsed.action,
+                reason: "not_found",
+              },
+              parsed.json,
+            ),
+          );
+          return;
+        }
+        if (task.worktree === undefined) {
+          writeOut(
+            input.io,
+            formatBackgroundWorktreeAction(
+              task.id,
+              {
+                ok: false,
+                action: parsed.action,
+                reason: "worktree_released",
+              },
+              parsed.json,
+            ),
+          );
+          return;
+        }
+        const result =
+          input.openWorktree === undefined
+            ? {
+                ok: false as const,
+                action: parsed.action,
+                path: task.worktree.path,
+                reason: "background worktree actions are unavailable on this chat surface",
+              }
+            : await input.openWorktree(task, parsed.action);
+        writeOut(input.io, formatBackgroundWorktreeAction(task.id, result, parsed.json));
+      },
     },
     {
       name: "/merge-task",
@@ -186,36 +290,56 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
       run: async (line, ctx) => {
         const parsed = parseOneIdBackgroundArgs(input, line, "/merge-task");
         if (!parsed.ok) {
-          writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/merge-task")));
+          writeOut(
+            input.io,
+            formatBackgroundLaneCommandError(line, parsed, commandUsage("/merge-task")),
+          );
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
         const routed = input.routeMergeTask(parsed.id);
         if ("prompt" in routed) {
           const task = findBackgroundTask(input.getBackgroundTasks(), routed.taskId);
-          const note = input.workspaceRoot !== undefined && task !== undefined
-            ? await backgroundMergeWorkspaceNote(input.workspaceRoot, task).catch(() => undefined)
-            : undefined;
-          ctx.pendingTurnInput = note !== undefined ? `${routed.prompt}\n\n${note.prompt}` : routed.prompt;
-          const outside = note?.continueCommand !== undefined
-            ? { outsideWorkspace: { repositoryRoot: note.repositoryRoot, paths: note.outside, continueCommand: note.continueCommand } }
-            : {};
-          writeOut(input.io, parsed.json
-            ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...outside } })}\n`
-            : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`);
+          const note =
+            input.workspaceRoot !== undefined && task !== undefined
+              ? await backgroundMergeWorkspaceNote(input.workspaceRoot, task).catch(() => undefined)
+              : undefined;
+          ctx.pendingTurnInput =
+            note !== undefined ? `${routed.prompt}\n\n${note.prompt}` : routed.prompt;
+          const outside =
+            note?.continueCommand !== undefined
+              ? {
+                  outsideWorkspace: {
+                    repositoryRoot: note.repositoryRoot,
+                    paths: note.outside,
+                    continueCommand: note.continueCommand,
+                  },
+                }
+              : {};
+          writeOut(
+            input.io,
+            parsed.json
+              ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...outside } })}\n`
+              : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`,
+          );
           return;
         }
         writeOut(input.io, formatBackgroundMergeUnavailable(routed.id, routed.task, parsed.json));
-      }
+      },
     },
-    continueTaskSlashCommand<Ctx>(input)
+    continueTaskSlashCommand<Ctx>(input),
   ];
 }
 
 /** A `/continue-task` outcome: the runtime's result, or the surface's own not-ready refusal. */
 export type BackgroundContinueReceiptResult =
   | ChatBackgroundContinueResult
-  | { readonly ok: false; readonly id: string; readonly reason: "background_runtime_not_ready"; readonly status?: ChatBackgroundTask["status"] };
+  | {
+      readonly ok: false;
+      readonly id: string;
+      readonly reason: "background_runtime_not_ready";
+      readonly status?: ChatBackgroundTask["status"];
+    };
 
 /**
  * Joins a lane's streamed deltas into whole lines: complete lines go out as soon as their newline
@@ -224,7 +348,7 @@ export type BackgroundContinueReceiptResult =
  */
 export function createFollowLineBuffer(
   sink: (text: string) => void,
-  flushMs = 250
+  flushMs = 250,
 ): { readonly push: (text: string) => void; readonly end: () => void } {
   let pending = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -254,12 +378,15 @@ export function createFollowLineBuffer(
         timer.unref?.();
       }
     },
-    end
+    end,
   };
 }
 
 function continueTaskSlashCommand<Ctx extends BackgroundLaneSlashContext>(
-  input: Pick<BackgroundLaneSlashCommandsInput, "io" | "json" | "getBackgroundTasks" | "continueBackgroundTask">
+  input: Pick<
+    BackgroundLaneSlashCommandsInput,
+    "io" | "json" | "getBackgroundTasks" | "continueBackgroundTask"
+  >,
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/continue-task",
@@ -269,19 +396,30 @@ function continueTaskSlashCommand<Ctx extends BackgroundLaneSlashContext>(
     run: async (line) => {
       const parsed = parseContinueTaskArgs(input, line, slashToken(line) || "/continue-task");
       if (!parsed.ok) {
-        writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/continue-task")));
+        writeOut(
+          input.io,
+          formatBackgroundLaneCommandError(line, parsed, commandUsage("/continue-task")),
+        );
         return;
       }
-      const request: ChatBackgroundContinueRequest = { id: parsed.id, message: parsed.message, source: "operator" };
-      const result: BackgroundContinueReceiptResult = input.continueBackgroundTask !== undefined
-        ? await input.continueBackgroundTask(request)
-        : continueUnavailable(input.getBackgroundTasks(), parsed.id);
+      const request: ChatBackgroundContinueRequest = {
+        id: parsed.id,
+        message: parsed.message,
+        source: "operator",
+      };
+      const result: BackgroundContinueReceiptResult =
+        input.continueBackgroundTask !== undefined
+          ? await input.continueBackgroundTask(request)
+          : continueUnavailable(input.getBackgroundTasks(), parsed.id);
       writeOut(input.io, formatBackgroundContinueReceipt(result, parsed.json));
-    }
+    },
   };
 }
 
-function continueUnavailable(tasks: readonly ChatBackgroundTask[], id: string): BackgroundContinueReceiptResult {
+function continueUnavailable(
+  tasks: readonly ChatBackgroundTask[],
+  id: string,
+): BackgroundContinueReceiptResult {
   const task = findBackgroundTask(tasks, id);
   return task === undefined
     ? { ok: false, id, reason: "not_found" }
@@ -296,7 +434,7 @@ type ParsedContinueTaskArgs =
 function parseContinueTaskArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json">,
   line: string,
-  command: string
+  command: string,
 ): ParsedContinueTaskArgs {
   let rest = line.trim().slice(command.length).trim();
   let json = input.json;
@@ -326,7 +464,10 @@ function parseContinueTaskArgs(
       token: command,
       reason: "missing-arguments",
       args,
-      detail: id.length === 0 ? "missing background task id and follow-up message" : "missing follow-up message"
+      detail:
+        id.length === 0
+          ? "missing background task id and follow-up message"
+          : "missing follow-up message",
     };
   }
   return { ok: true, json, id, message };
@@ -342,10 +483,12 @@ const CONTINUE_REFUSAL_COPY: Readonly<Record<string, string>> = {
   task_tree_lane: "task-tree lanes keep their governed retry rules",
   workflow_lane: "workflow lanes are driven by /workflow-approve",
   script_lane: "script lanes answer a journaled step and cannot accept follow-ups",
-  tool_budget_exhausted: "this turn has no tool-call budget left for another lane"
+  tool_budget_exhausted: "this turn has no tool-call budget left for another lane",
 };
 
-function continueRefusalNext(result: Extract<BackgroundContinueReceiptResult, { readonly ok: false }>): string {
+function continueRefusalNext(
+  result: Extract<BackgroundContinueReceiptResult, { readonly ok: false }>,
+): string {
   switch (result.reason) {
     case "worktree_released":
       return "/background coder <task>";
@@ -361,9 +504,13 @@ function continueRefusalNext(result: Extract<BackgroundContinueReceiptResult, { 
 }
 
 /** the `/continue-task` receipt: `{"continueTask":{protocol, ok, id, mode?, reason?, status?, attempt?, worktree?}}`. */
-export function formatBackgroundContinueReceipt(result: BackgroundContinueReceiptResult, json: boolean): string {
+export function formatBackgroundContinueReceipt(
+  result: BackgroundContinueReceiptResult,
+  json: boolean,
+): string {
   const status = ownField(result, "status");
-  const worktree = result.ok && result.mode === "continued" ? ownField(result, "worktree") : undefined;
+  const worktree =
+    result.ok && result.mode === "continued" ? ownField(result, "worktree") : undefined;
   if (json) {
     const receipt = {
       protocol: BACKGROUND_LANE_PROTOCOL,
@@ -372,7 +519,7 @@ export function formatBackgroundContinueReceipt(result: BackgroundContinueReceip
       ...(result.ok ? { mode: result.mode } : { reason: result.reason }),
       ...(status !== undefined ? { status } : {}),
       ...(result.ok && result.mode === "continued" ? { attempt: result.attempt } : {}),
-      ...(worktree !== undefined ? { worktree } : {})
+      ...(worktree !== undefined ? { worktree } : {}),
     };
     return `${JSON.stringify({ continueTask: receipt })}\n`;
   }
@@ -382,20 +529,23 @@ export function formatBackgroundContinueReceipt(result: BackgroundContinueReceip
       "",
       `  Not continued: ${result.id} \u2014 ${why} (${result.reason}${status !== undefined ? `, status ${status}` : ""}).`,
       `  Next: ${continueRefusalNext(result)}`,
-      ""
+      "",
     ].join("\n");
   }
   if (result.mode === "steered") {
     return ["", `  ${result.receipt}`, `  Inspect: /task ${result.id}`, ""].join("\n");
   }
-  const where = worktree !== undefined
-    ? `in worktree ${worktree.path} (${worktree.branch})`
-    : ownField(result, "artifactOnly") === true ? "artifact-only (no worktree; it can only propose changes)" : "in the same scope";
+  const where =
+    worktree !== undefined
+      ? `in worktree ${worktree.path} (${worktree.branch})`
+      : ownField(result, "artifactOnly") === true
+        ? "artifact-only (no worktree; it can only propose changes)"
+        : "in the same scope";
   return [
     "",
     `  Continuing ${result.id} (attempt ${result.attempt}) ${where} with ${result.carriedMessages} transcript message${result.carriedMessages === 1 ? "" : "s"} carried.`,
     `  Inspect: /task ${result.id} | Cancel: /cancel-task ${result.id}`,
-    ""
+    "",
   ].join("\n");
 }
 
@@ -419,13 +569,19 @@ type ParsedBackgroundIdArgs =
   | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
 
 type ParsedTaskArgs =
-  | { readonly ok: true; readonly json: boolean; readonly id: string; readonly follow: boolean }
+  | {
+      readonly ok: true;
+      readonly json: boolean;
+      readonly id: string;
+      readonly follow: boolean;
+      readonly action?: BackgroundWorktreeAction;
+    }
   | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
 
 function parseBackgroundStartArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json" | "subagents">,
   line: string,
-  command: string
+  command: string,
 ): ParsedBackgroundStartArgs {
   const args = commandArgs(line, command);
   const control = parseJsonControlArgs(args);
@@ -439,7 +595,7 @@ function parseBackgroundStartArgs(
       token: command,
       reason: "missing-arguments",
       args: args.join(" "),
-      detail: "missing background task"
+      detail: "missing background task",
     };
   }
   return { ok: true, json, rest: control.bodyArgs.join(" ").trim() };
@@ -448,7 +604,7 @@ function parseBackgroundStartArgs(
 function parseJsonOnlyBackgroundArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json">,
   line: string,
-  command: string
+  command: string,
 ): ParsedBackgroundCommandArgs {
   const args = commandArgs(line, command);
   const control = parseJsonControlArgs(args);
@@ -462,34 +618,40 @@ function parseJsonOnlyBackgroundArgs(
     token: command,
     reason: "unexpected-arguments",
     args: args.join(" "),
-    detail: `${command} only accepts --json`
+    detail: `${command} only accepts --json`,
   };
 }
 
 function parseTaskArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json">,
   line: string,
-  command: string
+  command: string,
 ): ParsedTaskArgs {
   const args = commandArgs(line, command);
   const json = input.json || args.includes("--json");
   const follow = args.includes("--follow");
   const bodyArgs = args.filter((arg) => arg !== "--json" && arg !== "--follow");
   if (bodyArgs.length === 1) return { ok: true, json, id: bodyArgs[0]!, follow };
+  const action = bodyArgs[1];
+  if (bodyArgs.length === 2 && !follow && (action === "shell" || action === "open"))
+    return { ok: true, json, id: bodyArgs[0]!, follow, action };
   return {
     ok: false,
     json,
     token: command,
     reason: bodyArgs.length === 0 ? "missing-arguments" : "unexpected-arguments",
     args: args.join(" "),
-    detail: bodyArgs.length === 0 ? "missing background task id" : "expected one background task id, with optional --follow"
+    detail:
+      bodyArgs.length === 0
+        ? "missing background task id"
+        : "expected one background task id, with optional --follow, shell or open",
   };
 }
 
 function parseOneIdBackgroundArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json">,
   line: string,
-  command: string
+  command: string,
 ): ParsedBackgroundIdArgs {
   const args = commandArgs(line, command);
   const control = parseJsonControlArgs(args);
@@ -504,7 +666,7 @@ function parseOneIdBackgroundArgs(
       token: command,
       reason: "missing-arguments",
       args: args.join(" "),
-      detail: "missing background task id"
+      detail: "missing background task id",
     };
   }
   return {
@@ -513,7 +675,7 @@ function parseOneIdBackgroundArgs(
     token: command,
     reason: "unexpected-arguments",
     args: args.join(" "),
-    detail: `expected exactly one background task id`
+    detail: `expected exactly one background task id`,
   };
 }
 
@@ -521,8 +683,10 @@ function formatBackgroundFollowResult(result: ChatBackgroundFollowResult, json: 
   if (json) {
     return `${JSON.stringify({ followTask: result })}\n`;
   }
-  if (result.ok) return `\n  ✓ background task ${result.id} stopped following (${result.status}).\n`;
-  if (result.reason === "stopped") return `\n  stopped following ${result.id}; the lane is still running.\n`;
+  if (result.ok)
+    return `\n  ✓ background task ${result.id} stopped following (${result.status}).\n`;
+  if (result.reason === "stopped")
+    return `\n  stopped following ${result.id}; the lane is still running.\n`;
   return `\n  Cannot follow ${result.id}: ${result.reason}.\n`;
 }
 
@@ -530,7 +694,10 @@ function commandArgs(line: string, command: string): readonly string[] {
   return line.slice(command.length).trim().split(/\s+/).filter(Boolean);
 }
 
-function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean; readonly bodyArgs: readonly string[] } {
+function parseJsonControlArgs(args: readonly string[]): {
+  readonly json: boolean;
+  readonly bodyArgs: readonly string[];
+} {
   let start = 0;
   let end = args.length;
   let json = false;
@@ -555,7 +722,14 @@ interface BackgroundCommandUsage {
 }
 
 function commandUsage(
-  token: "/background" | "/tasks" | "/task" | "/resume-task" | "/cancel-task" | "/merge-task" | "/continue-task"
+  token:
+    | "/background"
+    | "/tasks"
+    | "/task"
+    | "/resume-task"
+    | "/cancel-task"
+    | "/merge-task"
+    | "/continue-task",
 ): BackgroundCommandUsage {
   switch (token) {
     case "/continue-task":
@@ -564,16 +738,21 @@ function commandUsage(
         usage: "/continue-task <id> <message> [--json]",
         valid: ["/continue-task <id> <message>", "/continue-task <id> <message> --json"],
         examples: ["/continue-task bg-1 also cover the error path --json"],
-        safeNextCommands: ["/tasks --json"]
+        safeNextCommands: ["/tasks --json"],
       };
     case "/background":
       return {
         token,
         usage: "/background [agent] [--from <ref>] <task> [--json]",
-        valid: ["/background <task>", "/background <agent> <task>", "/background coder --from origin/main <task>", "--json"],
+        valid: [
+          "/background <task>",
+          "/background <agent> <task>",
+          "/background coder --from origin/main <task>",
+          "--json",
+        ],
         examples: ["/background coder --from origin/main inspect docs --json"],
         validAgentIds: CHAT_TEAM_COMMAND_REFERENCE.validAgentIds,
-        safeNextCommands: CHAT_TEAM_COMMAND_REFERENCE.safeNextCommands
+        safeNextCommands: CHAT_TEAM_COMMAND_REFERENCE.safeNextCommands,
       };
     case "/tasks":
       return {
@@ -581,15 +760,21 @@ function commandUsage(
         usage: "/tasks [--json]",
         valid: ["--json"],
         examples: ["/tasks --json"],
-        safeNextCommands: ["/tasks --json"]
+        safeNextCommands: ["/tasks --json"],
       };
     case "/task":
       return {
         token,
-        usage: "/task <id> [--follow] [--json]",
-        valid: ["/task <id>", "/task <id> --json"],
-        examples: ["/task bg-1 --follow"],
-        safeNextCommands: ["/tasks --json"]
+        usage: "/task <id> [--follow|shell|open] [--json]",
+        valid: [
+          "/task <id>",
+          "/task <id> --json",
+          "/task <id> --follow",
+          "/task <id> shell",
+          "/task <id> open",
+        ],
+        examples: ["/task bg-1 --follow", "/task bg-1 shell", "/task bg-1 open --json"],
+        safeNextCommands: ["/tasks --json"],
       };
     case "/resume-task":
       return {
@@ -597,7 +782,7 @@ function commandUsage(
         usage: "/resume-task <id> [--json]",
         valid: ["/resume-task <id>", "/resume-task <id> --json"],
         examples: ["/resume-task bg-1 --json"],
-        safeNextCommands: ["/tasks --json"]
+        safeNextCommands: ["/tasks --json"],
       };
     case "/cancel-task":
       return {
@@ -605,7 +790,7 @@ function commandUsage(
         usage: "/cancel-task <id> [--json]",
         valid: ["/cancel-task <id>", "/cancel-task <id> --json"],
         examples: ["/cancel-task bg-1 --json"],
-        safeNextCommands: ["/tasks --json"]
+        safeNextCommands: ["/tasks --json"],
       };
     case "/merge-task":
       return {
@@ -613,7 +798,7 @@ function commandUsage(
         usage: "/merge-task <id> [--json]",
         valid: ["/merge-task <id>", "/merge-task <id> --json"],
         examples: ["/merge-task bg-1 --json"],
-        safeNextCommands: ["/tasks --json"]
+        safeNextCommands: ["/tasks --json"],
       };
   }
 }
@@ -621,7 +806,7 @@ function commandUsage(
 function formatBackgroundLaneCommandError(
   line: string,
   parsed: Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>,
-  usage: BackgroundCommandUsage
+  usage: BackgroundCommandUsage,
 ): string {
   const error = {
     protocol: COMMAND_ERROR_PROTOCOL,
@@ -637,22 +822,27 @@ function formatBackgroundLaneCommandError(
     next: {
       help: `/help ${usage.token.slice(1)}`,
       commandsJson: `/commands ${usage.token.slice(1)} --json`,
-      safeCommands: usage.safeNextCommands
-    }
+      safeCommands: usage.safeNextCommands,
+    },
   };
   if (parsed.json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
-  const reason = parsed.reason === "missing-arguments" ? "missing required arguments" : "received unexpected arguments";
+  const reason =
+    parsed.reason === "missing-arguments"
+      ? "missing required arguments"
+      : "received unexpected arguments";
   return [
     "",
     `  Command not run: ${usage.token} ${reason}.`,
     parsed.args.length > 0 ? `  Arguments: ${parsed.args}` : "  Arguments: none",
     `  Valid: ${usage.valid.join(" | ")}`,
-    ...(usage.validAgentIds !== undefined ? [`  Valid agents: ${usage.validAgentIds.join(" | ")}`] : []),
+    ...(usage.validAgentIds !== undefined
+      ? [`  Valid agents: ${usage.validAgentIds.join(" | ")}`]
+      : []),
     `  Try: ${usage.examples[0]}`,
     `  Safe next: ${usage.safeNextCommands.join(" | ")}`,
     `  Search: /help ${usage.token.slice(1)}`,
-    ""
+    "",
   ].join("\n");
 }

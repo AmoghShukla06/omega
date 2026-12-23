@@ -59,6 +59,9 @@ export interface ChatOwnShell {
  */
 export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation, so every command asks first";
 
+/** The cause and the clause where the mount namespace is there and only Landlock is missing: stores are hidden, writes are not confined. */
+export const CHAT_LANDLOCK_OFF_CAUSE = "Landlock is off: it needs python3 and a kernel that has it";
+export const CHAT_SHELL_WRITES_UNCONFINED_CLAUSE = "shell commands can change files outside the workspace, so every command asks first";
 /** The clause for code scripts, said only where the host has no user namespaces (so no bubblewrap) and Docker answers. */
 export const CHAT_CODE_SCRIPTS_DOCKER_CLAUSE = "code scripts run in Docker";
 
@@ -195,11 +198,11 @@ export function chatSandboxLineFor(
   const cause = projectClause !== undefined && report !== undefined
     ? chatSandboxHostCause(report)
     : chatShellMountNamespace !== undefined
-      ? chatShellHostCause(chatShellMountNamespace)
+      ? chatShellMountNamespace.enforced ? CHAT_LANDLOCK_OFF_CAUSE : chatShellHostCause(chatShellMountNamespace)
       : "no filesystem confinement";
   // Code scripts run in Docker only where they are switched on for the session and the launcher choice picked Docker.
   const scriptsInDocker = shellUnconfined && scriptsLauncher === "docker";
-  const clauses = [...(shellUnconfined ? [CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
+  const clauses = [...(shellUnconfined ? [chatShellMountNamespace?.enforced === true ? CHAT_SHELL_WRITES_UNCONFINED_CLAUSE : CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
   return `Sandbox: restricted on this host (${cause}): ${clauses.join("; ")}. Details: ${CHAT_SANDBOX_DETAILS_COMMAND}`;
 }
 
@@ -210,10 +213,10 @@ export function chatSandboxLineFor(
  */
 export type ChatCodeScriptsLauncher = "docker" | "bwrap" | "sandbox-exec" | "none";
 
-export async function chatCodeScriptsLauncher(scriptsOn: boolean): Promise<ChatCodeScriptsLauncher | undefined> {
+export async function chatCodeScriptsLauncher(scriptsOn: boolean, workspaceRoot?: string): Promise<ChatCodeScriptsLauncher | undefined> {
   if (!scriptsOn) return undefined;
   try {
-    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher();
+    const choice = await (await import("./orchestration-script-launcher.js")).resolveOrchestrationLauncher(workspaceRoot !== undefined ? { workspaceRoot } : {});
     return choice.ok ? choice.launcher.kind : "none";
   } catch {
     return "none";
@@ -239,6 +242,6 @@ export async function chatSessionSandboxStartLine(
   const confinement = once?.onHost === true ? once.confinement?.() : undefined;
   const mountNamespace = confinement?.shell.mountNamespace ?? (once?.onHost === true ? once.mountNamespace() : undefined);
   const shellUnconfined = confinement?.shell.writeConfinement === "unenforced" || (mountNamespace !== undefined && !mountNamespace.enforced);
-  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn) : undefined);
+  return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn, workspaceRoot) : undefined);
 }
 

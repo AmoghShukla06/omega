@@ -157,6 +157,56 @@ export class FileTraceSink implements TraceStore {
     await withTraceFile(this.filePath, true, (handle) => handle.write(chunk, 0, chunk.length, position));
     this.writtenBytes = position + chunk.length;
   }
+
+  // Declared last so the lines above keep their numbers (docs cite them).
+
+  /**
+   * Writes several events under one hold of the file's lock: the same lock, queue and layout as `record`, so the
+   * events land in array order after every earlier `record` or `recordBatch` of any `FileTraceSink` in this process
+   * on the same path. The batch is one positional append over the closing `]` (or, when `record` would rewrite the
+   * file, one whole rewrite that includes it); a crash that cuts the append short is recovered on load like a cut
+   * `record`. When the write fails, this sink forgets what it last wrote, so its next write or `list` re-reads the
+   * file instead of trusting events that may not have landed. An empty batch resolves without touching the file.
+   * `DeferredTraceSink` calls it once per drained backlog.
+   */
+  recordBatch(events: readonly TraceEvent[]): Promise<void> {
+    if (events.length === 0) return Promise.resolve();
+    const batch = [...events];
+    return enqueue(this.queueKey, () => withFileStoreLock(this.filePath, "trace sink", () => this.writeBatch(batch)));
+  }
+
+  private async writeBatch(events: readonly TraceEvent[]): Promise<void> {
+    try {
+      // The same rule as `write`: append only over what this sink wrote, else re-read and rewrite whole.
+      if (this.writtenBytes !== undefined && this.events.length > 0 && (await this.sizeOnDisk()) === this.writtenBytes) {
+        await this.appendMany(events);
+        for (const event of events) this.events.push(event);
+        return;
+      }
+      this.loaded = false;
+      await this.load();
+      for (const event of events) this.events.push(event);
+      await this.rewrite();
+    } catch (error) {
+      this.loaded = false;
+      this.writtenBytes = undefined;
+      throw error;
+    }
+  }
+
+  /** Overwrites the closing bytes with `,<event>` for each event and closes the array again, in one positional write. */
+  private async appendMany(events: readonly TraceEvent[]): Promise<void> {
+    const chunk = Buffer.from(`${events.map((event) => `,\n${JSON.stringify(event)}`).join("")}${ARRAY_CLOSE}`, "utf8");
+    const position = this.writtenBytes! - Buffer.byteLength(ARRAY_CLOSE, "utf8");
+    await withTraceFile(this.filePath, true, async (handle) => {
+      for (let offset = 0; offset < chunk.length;) {
+        const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset, position + offset);
+        if (bytesWritten <= 0) throw Object.assign(new Error(`Trace file write made no progress: ${this.filePath}`), { code: "EIO" });
+        offset += bytesWritten;
+      }
+    });
+    this.writtenBytes = position + chunk.length;
+  }
 }
 
 /** Opens the trace file itself, never a symlink planted in its place, and only when it is a regular file. */

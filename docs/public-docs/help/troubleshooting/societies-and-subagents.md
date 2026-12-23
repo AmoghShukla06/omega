@@ -264,7 +264,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1161-1165`.
+`packages/core/src/subagents.ts:1105-1109`.
 
 </details>
 
@@ -289,7 +289,7 @@ command -v code-reviewer
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1216-1236`.
+`packages/core/src/subagents.ts:1160-1180`.
 
 </details>
 
@@ -310,7 +310,7 @@ status: timed_out, exit 1, stderr: ""
 
 <details><summary>Source</summary>
 
-`packages/core/src/subagents.ts:1161-1165`.
+`packages/core/src/subagents.ts:1105-1109`.
 
 </details>
 
@@ -336,7 +336,7 @@ git -C repo rev-parse --is-inside-work-tree
 
 <details><summary>Source</summary>
 
-The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:443-465`, `packages/cli/src/delegated-work-run-command.ts:477-480`).
+The check (`packages/cli/src/code-worker-patch-capture-persistence.ts:373-380`), which runs after the worker has finished (`packages/cli/src/delegated-work-run-command.ts:444-466`, `packages/cli/src/delegated-work-run-command.ts:478-481`).
 
 </details>
 

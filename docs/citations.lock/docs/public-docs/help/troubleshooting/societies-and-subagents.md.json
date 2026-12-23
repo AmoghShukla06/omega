@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/societies-and-subagents.md": {
       "packages/cli/src/code-worker-patch-capture-persistence.ts:373-380": [{ "text": "): Promise<GitWorkingTreePatchInputs> {", "sha": "ea5d12d7bb7d" }],
-      "packages/cli/src/delegated-work-run-command.ts:443-465": [{ "text": "let session: SubagentSessionRecord;", "sha": "125de2247a2f" }],
-      "packages/cli/src/delegated-work-run-command.ts:477-480": [{ "text": "let patchCaptureSummary: string | undefined;", "sha": "27aed3ef24f3" }],
+      "packages/cli/src/delegated-work-run-command.ts:444-466": [{ "text": "let session: SubagentSessionRecord;", "sha": "125de2247a2f" }],
+      "packages/cli/src/delegated-work-run-command.ts:478-481": [{ "text": "let patchCaptureSummary: string | undefined;", "sha": "27aed3ef24f3" }],
       "packages/core/src/delegate-society-tool.ts:189": [{ "text": "const DEFAULT_DEPTH = 2;", "sha": "c4172ae273e9" }],
       "packages/core/src/delegate-society-tool.ts:526-541": [{ "text": "if (!Number.isSafeInteger(defaultDepth) || defaultDepth < 0 || defaultDepth > bounds.maxDepth) {", "sha": "db25a71c010e" }],
       "packages/core/src/harness-os/society/scheduler.ts:231-241": [{ "text": "const overA = loadOf(a.process.id) - a.capacity;", "sha": "db0ea93678db" }],
@@ -17,8 +17,8 @@
       "packages/core/src/society-runtime.ts:6462-6464": [{ "text": "const elapsedMs = Math.max(0, clock() - startMs);", "sha": "d2e82e4f6b3d" }],
       "packages/core/src/society-termination-defaults.ts:51-54": [{ "text": "export function defaultSocietyMaxWallClockMs(input: SocietyWallClockDefaultInput): number {", "sha": "3672dac6afb5" }],
       "packages/core/src/society-termination-defaults.ts:94-104": [{ "text": "export function defaultSocietyWorkerWallClockMs(input: SocietyWorkerWallClockInput): number {", "sha": "338f48b26379" }],
-      "packages/core/src/subagents.ts:1161-1165": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }, { "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
-      "packages/core/src/subagents.ts:1216-1236": [{ "text": "return result;", "sha": "28f230ec8eb7" }]
+      "packages/core/src/subagents.ts:1105-1109": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }, { "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
+      "packages/core/src/subagents.ts:1160-1180": [{ "text": "return result;", "sha": "28f230ec8eb7" }]
     }
   }
 }

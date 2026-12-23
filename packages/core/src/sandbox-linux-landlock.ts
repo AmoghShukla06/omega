@@ -15,7 +15,7 @@
  * - Scopes (ABI >= 6), always: the command cannot connect to an abstract Unix socket or signal a
  *   process outside its own Landlock domain, so it cannot hand work to a host process through either.
  *   Landlock does not govern a Unix socket with a path; on Linux the mount namespace hides those.
- * - Unix sockets (`denyUnixSockets`, when no mount namespace hides the host's): a seccomp filter makes
+ * - Unix sockets (`denyUnixSockets`, for an unattended command no mount namespace hides the host's from): a seccomp filter makes
  *   `socket(AF_UNIX)` and a datagram `socketpair` fail with EACCES, so the command cannot reach any host
  *   Unix socket, with a path or abstract (a user service manager, a container daemon, an agent), and
  *   `io_uring_setup` fail with ENOSYS, since io_uring makes sockets past seccomp. A stream `socketpair`
@@ -283,4 +283,16 @@ export function buildLinuxLandlockCommand(input: BuildLinuxLandlockCommandInput)
       ...input.args,
     ],
   };
+}
+/** The one line a command that was refused a Unix socket gets on stderr, so its reader knows why and what opens them. */
+const UNIX_SOCKETS_BLOCKED_NOTE =
+  "omega: Unix sockets are blocked here, because nobody approves these commands and this host cannot hide its own sockets. " +
+  "To allow them (docker, ssh-agent and tsx need one), start Omega with OMEGA_SHELL_CONFINEMENT=off; commands can then also write outside the workspace.";
+/** A line that says a socket was refused: a denial that names a socket operation, or Python's denial that names no file. */
+const REFUSED_SOCKET_LINE =
+  /^(?=.*(?:EACCES|permission denied))(?=.*(?:\bsocket\b|\blisten\b|\bconnect|\bdial\b|\bbind\b|\bunix\b|\.sock\b|\btmux)).*$|\[Errno 13\] Permission denied\s*$/imu;
+/** The result, with {@link UNIX_SOCKETS_BLOCKED_NOTE} at the end of stderr where its output says a socket was refused. */
+export function withUnixSocketsBlockedNote<T extends { readonly stdout: string; readonly stderr: string }>(result: T): T {
+  if (!REFUSED_SOCKET_LINE.test(result.stderr) && !REFUSED_SOCKET_LINE.test(result.stdout)) return result;
+  return { ...result, stderr: `${result.stderr}${result.stderr === "" || result.stderr.endsWith("\n") ? "" : "\n"}${UNIX_SOCKETS_BLOCKED_NOTE}\n` };
 }

@@ -182,7 +182,9 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const words = selectionWords(selection);
   const store = openMemoryFile(storePath);
   const sessions = new Set(sessionIds);
-  const records = (await store.list()).filter((record) => memoryEraseSelects(record, selection, sessions)); const withBlocks = switches.has("--blocks"); const blocks = withBlocks ? (await store.listBlocks()).filter((block) => memoryEraseSelectsBlock(block, selection)) : []; const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --blocks, --transcripts
+  const records = (await store.list()).filter((record) => memoryEraseSelects(record, selection, sessions)); const withBlocks = switches.has("--blocks"); const blocks = withBlocks ? (await store.listBlocks()).filter((block) => memoryEraseSelectsBlock(block, selection)) : []; // --blocks
+  const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --transcripts
+  if (typeof transcripts === "string") return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_STORE", `The ${transcripts} Nothing was erased.`, "Look at where the link leads, remove it, then run the erase again."), 1);
   if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0) {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_NO_RECORDS", `0 records erased: no record in ${shown(path.basename(storePath))}${transcripts !== undefined ? ` and no chat session in ${shown(path.basename(transcripts.storePath))}` : ""} matches (${words}).`, "Check the selector and --store; an omega chat project is --workspace-id <project> with --store .omega/chat-memory.json."), 1);
   }
@@ -195,7 +197,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     output(io, json, { store: storePath, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}) }, [
       header,
       ...shown.map((id) => `  ${id}`), ...moreLine(ids.length - shown.length), ...(verbose ? blocks : blocks.slice(0, SHOWN)).map((block) => `  ${block.id}`), ...moreLine(verbose ? 0 : blocks.length - SHOWN),
-      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`),
+      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`), ...transcriptOutputLines(transcripts, verbose),
       "nothing erased (--dry-run)"
     ]);
     return 0;
@@ -587,13 +589,20 @@ interface SelectedTranscripts {
   readonly matches: ReturnType<ChatSessionErasureModule["chatSessionMatch"]>[];
 }
 
-/** The saved chat sessions `--transcripts` selects, or undefined without the flag. */
-async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: string | undefined, selection: MemoryEraseSelection): Promise<SelectedTranscripts | undefined> {
+/** The saved chat sessions `--transcripts` selects, undefined without the flag, or why the store cannot be erased from. */
+async function selectTranscripts(switches: ReadonlySet<string>, sessionStore: string | undefined, selection: MemoryEraseSelection): Promise<SelectedTranscripts | string | undefined> {
   if (!switches.has("--transcripts")) return undefined;
   const module = await import("./chat-session-erasure.js");
   const storePath = sessionStore ?? module.DEFAULT_CHAT_SESSION_STORE;
   const records = (await module.listChatSessionRecords(storePath)).filter((record) => module.chatSessionEraseSelects(record, selection));
-  return { module, storePath, records, matches: records.map((record) => module.chatSessionMatch(record)) };
+  const matches = await module.chatSessionMatchesWithOutputs(storePath, records);
+  return typeof matches === "string" ? matches : { module, storePath, records, matches };
+}
+
+/** The dry run's lines naming the saved tool output files that go with the selected sessions: the first few, or all with --verbose. */
+function transcriptOutputLines(transcripts: SelectedTranscripts | undefined, verbose: boolean): string[] {
+  const lines = (transcripts?.matches ?? []).flatMap((match) => transcripts!.module.chatSessionOutputLines(match, shownValue));
+  return [...lines.slice(0, verbose ? undefined : SHOWN).map((line) => `  ${line}`), ...moreLine(verbose ? 0 : lines.length - SHOWN)];
 }
 
 /** `1 chat session`, `2 chat sessions`. */
@@ -611,7 +620,7 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
   return {
     sessionStore: transcripts.storePath,
     sessionsMatched: transcripts.records.length,
-    sessions: transcripts.matches.map((match) => ({ ...match })),
+    sessions: transcripts.matches.map(({ savedOutputs, ...match }) => ({ ...match, ...(savedOutputs !== undefined ? { savedOutputs: [...savedOutputs] } : {}) })),
     sessionsErased: receipts.filter((receipt) => receipt.erased).length,
     sessionsVerified: receipts.filter((receipt) => receipt.verified).length,
     sessionReceipts: receipts.map((receipt) => ({ ...receipt, heldBy: [...receipt.heldBy] }))

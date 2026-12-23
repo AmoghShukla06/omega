@@ -102,6 +102,7 @@ describe("(a) line-level checks refuse before any machine exists", () => {
 describe("(b) fields a remote machine cannot enforce are refused at construction", () => {
   const refused: [string, Record<string, unknown>][] = [
     ["antiLeak.readOnlyPaths", { antiLeak: { readOnlyPaths: ["tests"] } }],
+    ["antiLeak.forbiddenNames", { antiLeak: { forbiddenNames: [".env"] } }],
     ["antiLeak.commandMutationExemptPaths", { antiLeak: { commandMutationExemptPaths: ["state"] } }],
     ["antiLeak.commandMutationMetadataOnlyPaths", { antiLeak: { commandMutationMetadataOnlyPaths: [".git/objects"] } }],
     ["commandApproval.forgedToolCalls", { commandApproval: { forgedToolCalls: "deny" } }],
@@ -137,9 +138,9 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
   // Mechanism: sandbox-remote.ts declares each table `satisfies Record<keyof TheType, ...>`, so a key added to the type without a
   // mapping is a TYPE error (pnpm typecheck fails). The same const drives the refusal, and this test asserts it at runtime
   // and against a second `Record<keyof ...>` built here from the same types.
-  const antiLeakKeys = { forbiddenPaths: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, protectIgnoredPaths: 1, onViolation: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
+  const antiLeakKeys = { forbiddenPaths: 1, forbiddenNames: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, protectIgnoredPaths: 1, onViolation: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
   const approvalKeys = { allow: 1, deny: 1, requireApprovalFor: 1, autoApproveMaxRisk: 1, defaultDecision: 1, forgedToolCalls: 1, ask: 1 } satisfies Record<keyof OmegaWorkerCommandApprovalPolicy, 1>;
-  const localOnlyKeys = { antiLeak: 1, egressAllowedPorts: 1, commandApproval: 1, commandApprover: 1, confineShell: 1, extraWritablePaths: 1, extraReadOnlyPaths: 1, kernelReadableProtectedPaths: 1, confinedDeletePrograms: 1, tempDirectory: 1, dockerExecutable: 1, memory: 1, cpus: 1, userNamespace: 1 } satisfies Record<Exclude<keyof LocalSandboxPolicy, keyof SandboxPolicy> | Exclude<keyof DockerSandboxPolicy, keyof LocalSandboxPolicy | keyof SandboxPolicy>, 1>;
+  const localOnlyKeys = { antiLeak: 1, egressAllowedPorts: 1, commandApproval: 1, commandApprover: 1, confineShell: 1, unattended: 1, extraWritablePaths: 1, extraReadOnlyPaths: 1, kernelReadableProtectedPaths: 1, confinedDeletePrograms: 1, tempDirectory: 1, dockerExecutable: 1, containerRuntime: 1, memory: 1, cpus: 1, userNamespace: 1 } satisfies Record<Exclude<keyof LocalSandboxPolicy, keyof SandboxPolicy> | Exclude<keyof DockerSandboxPolicy, keyof LocalSandboxPolicy | keyof SandboxPolicy>, 1>;
 
   it("antiLeak: every key is mapped, to enforced or refused", () => {
     expect(Object.keys(remote.REMOTE_ANTI_LEAK_FIELDS ?? {}).sort()).toEqual(Object.keys(antiLeakKeys).sort());
@@ -155,7 +156,7 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
     for (const v of Object.values(remote.REMOTE_LOCAL_ONLY_POLICY_FIELDS ?? {})) expect(["enforced", "refuse", "ignore"]).toContain(v);
   });
   it("the split by meaning: memory, cpus, tempDirectory and dockerExecutable are ignore; every protection is refuse", () => {
-    expect(remote.REMOTE_LOCAL_ONLY_POLICY_FIELDS).toMatchObject({ memory: "ignore", cpus: "ignore", tempDirectory: "ignore", dockerExecutable: "ignore", userNamespace: "ignore", confineShell: "refuse", extraWritablePaths: "refuse", extraReadOnlyPaths: "refuse", kernelReadableProtectedPaths: "refuse", confinedDeletePrograms: "refuse" });
+    expect(remote.REMOTE_LOCAL_ONLY_POLICY_FIELDS).toMatchObject({ memory: "ignore", cpus: "ignore", tempDirectory: "ignore", dockerExecutable: "ignore", containerRuntime: "ignore", userNamespace: "ignore", confineShell: "refuse", extraWritablePaths: "refuse", extraReadOnlyPaths: "refuse", kernelReadableProtectedPaths: "refuse", confinedDeletePrograms: "refuse" });
     expect(remote.REMOTE_COMMAND_APPROVAL_FIELDS).toMatchObject({ forgedToolCalls: "refuse", ask: "enforced" });
     expect(remote.REMOTE_ANTI_LEAK_FIELDS).toMatchObject({ readOnlyPaths: "refuse", commandMutationExemptPaths: "refuse", commandMutationMetadataOnlyPaths: "refuse" });
   });
@@ -166,7 +167,7 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
     expect(Object.keys(remote.REMOTE_LOCAL_ONLY_POLICY_FIELDS ?? {}).length).toBeGreaterThan(0);
     const set: Record<string, unknown> = {
       readOnlyPaths: ["a"], commandMutationExemptPaths: ["a"], commandMutationMetadataOnlyPaths: ["a"], forgedToolCalls: "deny",
-      egressAllowedPorts: [443], confineShell: "auto", extraWritablePaths: ["a"], extraReadOnlyPaths: ["/tmp"], kernelReadableProtectedPaths: ["a"], confinedDeletePrograms: ["a"], tempDirectory: "private", dockerExecutable: "/d", memory: "1m", cpus: 1, ask: "approveTool", userNamespace: "host"
+      egressAllowedPorts: [443], confineShell: "auto", unattended: true, extraWritablePaths: ["a"], extraReadOnlyPaths: ["/tmp"], kernelReadableProtectedPaths: ["a"], confinedDeletePrograms: ["a"], tempDirectory: "private", dockerExecutable: "/d", memory: "1m", cpus: 1, ask: "approveTool", userNamespace: "host"
     };
     for (const [key, disposition] of Object.entries(remote.REMOTE_ANTI_LEAK_FIELDS ?? {})) {
       const build = () => createSandbox(remotePolicy({ antiLeak: { [key]: key === "onViolation" ? () => undefined : ["a"] } }));

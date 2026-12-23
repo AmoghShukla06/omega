@@ -1,4 +1,5 @@
 import { AGENT_MAILBOX_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { readFile } from "node:fs/promises";
 import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 import {
@@ -921,11 +922,7 @@ async function readJsonFile(filePath: string): Promise<unknown> {
 }
 
 async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(process.stdin);
 }
 
 function writeJson(value: unknown): void {

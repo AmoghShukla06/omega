@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/a2a.md": {
-      "packages/cli/src/a2a-command.ts:1293-1307": [{ "text": "function headersFromArgs(args: string[], flag = \"--header\"): Record<string, string> | undefined {", "sha": "b549990c51a9" }],
-      "packages/cli/src/a2a-command.ts:1444-1467": [{ "text": "", "sha": "a5844580a16c" }],
-      "packages/cli/src/a2a-command.ts:467-485": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }]
+      "packages/cli/src/a2a-command.ts:1294-1308": [{ "text": "function headersFromArgs(args: string[], flag = \"--header\"): Record<string, string> | undefined {", "sha": "b549990c51a9" }],
+      "packages/cli/src/a2a-command.ts:1441-1464": [{ "text": "", "sha": "a5844580a16c" }],
+      "packages/cli/src/a2a-command.ts:468-486": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }]
     }
   }
 }

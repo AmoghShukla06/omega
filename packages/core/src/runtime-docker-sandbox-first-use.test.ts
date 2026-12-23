@@ -21,7 +21,7 @@ import {
 // executable: a turn that runs no command answers, and a tool that does run one fails at that call with the Docker refusal.
 
 const SCRATCH_BASE = fileURLToPath(new URL("../../../.omega/tmp/", import.meta.url));
-const DOCKER_REFUSAL = "Unable to resolve a trusted default Docker executable from PATH.";
+const DOCKER_REFUSAL = "Unable to resolve a trusted Docker or Podman executable from PATH.";
 let scratch = "";
 const saved = { set: false, path: undefined as string | undefined };
 

@@ -84,6 +84,32 @@ function gpt5Model(id: string): ModelDescriptor {
   };
 }
 
+const GPT_OSS_CATALOG_DATE = "2026-12-22";
+/**
+ * Hosted gpt-oss routes. The model reads text only, and a host answers a request that carries an image with a 400 or a
+ * 404, so image input is a definite `no` here rather than unknown.
+ */
+const TEXT_ONLY_ROUTES: readonly (readonly [providerId: string, modelId: string])[] = [
+  ["groq", "openai/gpt-oss-120b"],
+  ["groq", "openai/gpt-oss-20b"],
+  ["openrouter", "openai/gpt-oss-120b"],
+  ["openrouter", "openai/gpt-oss-20b"],
+  ["cerebras", "gpt-oss-120b"],
+  ["baseten", "openai/gpt-oss-120b"]
+];
+
+function textOnlyModel([providerId, id]: readonly [providerId: string, modelId: string]): ModelDescriptor {
+  return {
+    id,
+    providerId,
+    capabilities: {
+      visionInput: builtin("no", `models.dev ${GPT_OSS_CATALOG_DATE}: modalities.input = [text]`)
+    },
+    limits: {},
+    source: "builtin"
+  };
+}
+
 function openAiNonOriginalImageDetailCapability(id: string): ModelCapability {
   return builtin(
     "no",
@@ -145,6 +171,7 @@ export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([
   ...[...OPENAI_NON_ORIGINAL_IMAGE_DETAIL_MODELS]
     .filter((id) => !CODEX_MODEL_ALLOWLIST.includes(id))
     .map(nonOriginalImageDetailModel),
+  ...TEXT_ONLY_ROUTES.map(textOnlyModel),
   {
     id: "gpt-5",
     providerId: "openai",

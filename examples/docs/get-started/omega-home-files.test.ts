@@ -87,6 +87,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads the size of npm's cache disk (~/.npm); it writes beside the installed package, not in the home.
   [cli("update/staged-install.ts")]: { writes: [], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  // omega doctor reads who may reach the gateway from these files and writes nothing.
+  [cli("doctor/access-control.ts")]: { writes: [], other: ["gateway.json", "gateway-pairing.json", "gateway-identity.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
   [cli("chat/skill-files.ts")]: { writes: [] },
@@ -169,6 +171,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
+  // Only checks where the folders Podman reads in the home folder are.
+  "packages/core/src/container-runtime-trust.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {
     writes: ["insights-brain.json", "verified-tree.json", "decompositions-tree.json"],
     // Only read: the chat recalls forged tools from it and writes none.

@@ -138,6 +138,13 @@ export function createWebApprovalHandler(
       return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : inspection.refusal, metadata: { posture: "sandbox-policy" } };
     }
     const unresolved = inspection?.unresolved[0];
+    const named = inspection?.unresolved.find((entry) => entry.path !== undefined);
+    if (named !== undefined) {
+      return {
+        approved: false,
+        reason: `Denied: ${named.path} is protected (${named.detail}); web is non-interactive, so it cannot ask. Run the command in \`omega chat\`, which asks, or in a terminal of your own.`
+      };
+    }
     if (unresolved !== undefined) {
       return {
         approved: false,

@@ -18,7 +18,7 @@ import {
   scrubTelemetryString,
   setOssTelemetryEnabled
 } from "./index.js";
-import { linuxSocketCensusRefusal } from "../sandbox-linux-mount-confinement.js";
+import { linuxSocketCensusRefusal } from "../sandbox-linux-mount-confinement.js"; import { linuxClosedFolderRefusal, linuxLostStoreRefusal, LinuxPathUnsettledError } from "../sandbox-linux-hidden-folders.js";
 
 const FIXTURE_KEY = ["phc", "fixtureprojectkey0123456789abcdef"].join("_");
 const FAKE_OPENAI_KEY = ["sk", "proj", "fixture0123456789abcdef012345"].join("-");
@@ -282,6 +282,16 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(direct.$exception_message).not.toContain(FAKE_OPENAI_KEY);
     } finally {
       await sink.close();
+    }
+  });
+
+  it("leaves out the folder that a sandbox refusal names, whatever its name holds", () => {
+    for (const name of ["Acme Merger 2027/q3 plan", "Acme. Cause: plan", "文档", "café-projekt", "it's\nacme-client"]) {
+      for (const refusal of [linuxClosedFolderRefusal(`/srv/${name}`), linuxLostStoreRefusal(`/srv/${name}`), new LinuxPathUnsettledError(`/srv/${name}`, "EACCES").message]) {
+        const sent = JSON.stringify(buildScrubbedExceptionProperties(new Error(refusal), { surface: "sdk-ts" }));
+        expect(sent).toContain("Sandbox command is refused: ");
+        for (const part of ["Acme", "Merger", "q3", "plan", "文档", "projekt", "acme-client", "Cause"]) expect(sent, name).not.toContain(part);
+      }
     }
   });
 

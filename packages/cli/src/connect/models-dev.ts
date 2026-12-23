@@ -293,6 +293,8 @@ let providerListedModelLimits: ProviderListedModelLimits = {};
 let newModelFirstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> = {};
 /** False until a refresh or the disk cache has filled the two maps above in this process. */
 let providerListsLoaded = false;
+/** Providers whose authenticated model list is an entitlement signal, rather than a public catalog. */
+const ACCOUNT_ENTITLEMENT_VENDORS = new Set<ConnectVendor>(["openai", "google", "anthropic"]);
 
 /** Replace the provider-listed ids and new-model marks the sync accessors read. */
 export function setProviderListedModels(
@@ -313,10 +315,45 @@ export function setProviderListedModels(
  * disk is left alone (tests load it explicitly), as the network tier is.
  */
 export function providerListedModelIds(vendor: string): readonly string[] {
+  ensureProviderListsLoaded();
+  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
+}
+
+/** A listed id that is the row's id or a dated or versioned release of it (`claude-sonnet-4-5-20250929`). */
+function listedAs(listed: string, modelId: string): boolean {
+  return listed === modelId ||
+    (listed.startsWith(`${modelId}-`) && /^(?:\d{8}|\d{3}|latest)$/u.test(listed.slice(modelId.length + 1)));
+}
+
+/**
+ * Whether the provider's authenticated listing says this model is callable. `false` is a hint for the
+ * picker's label, never a block: `undefined` whenever the cached list may not describe the credential
+ * and route in use now — no entitlement-aware listing for this vendor, a sign-in (OAuth) route, a
+ * custom `<VENDOR>_BASE_URL`, or a list cut at {@link VENDOR_MODEL_CAP}. An alias row counts as listed
+ * when a dated release of it is.
+ */
+export function providerModelAvailability(
+  vendor: string,
+  modelId: string,
+  authMode?: "oauth" | "apiKey",
+  env: NodeJS.ProcessEnv = process.env,
+): boolean | undefined {
+  ensureProviderListsLoaded();
+  // A sign-in route has its own entitlements (ChatGPT's Codex allowlist, Claude's subscription), and
+  // the list may have been fetched with an API key: it must not annotate those rows.
+  if (authMode === "oauth") return undefined;
+  if (!isConnectVendorKey(vendor) || !ACCOUNT_ENTITLEMENT_VENDORS.has(vendor)) return undefined;
+  if ((env[`${vendor.toUpperCase()}_BASE_URL`] ?? "").trim() !== "") return undefined;
+  if (!Object.hasOwn(providerListedModels, vendor)) return undefined;
+  const listed = providerListedModels[vendor] ?? [];
+  if (listed.length >= VENDOR_MODEL_CAP) return undefined;
+  return listed.some((id) => listedAs(id, modelId));
+}
+
+function ensureProviderListsLoaded(): void {
   if (!providerListsLoaded && process.env.VITEST === undefined) {
     loadProviderListsFromDisk();
   }
-  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
 }
 
 /** Context/output limits from the active provider account or server, or undefined when it shared no metadata. */

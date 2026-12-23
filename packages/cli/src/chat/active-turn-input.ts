@@ -104,7 +104,7 @@ export function resolveActiveTurnInputLine(
 }
 
 function preview(input: string, max = 80): string {
-  const value = input.replace(/\s*\n\s*/g, " ");
+  const value = input.replace(/\s+/g, (space) => (space.includes("\n") ? " " : space));
   if (value.length <= max) {
     return value;
   }

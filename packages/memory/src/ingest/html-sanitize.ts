@@ -161,7 +161,7 @@ export function stripRaw(html: string): string {
 /** Parse an attribute string into a lowercase-keyed map. */
 export function parseAttributes(raw: string): Record<string, string> {
   const attributes: Record<string, string> = {};
-  const re = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+  const re = /([a-zA-Z_:](?<![a-zA-Z_:][a-zA-Z0-9_:.-]*?[a-zA-Z_:])[a-zA-Z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
   let match = re.exec(raw);
   while (match !== null) {
     const key = (match[1] ?? "").toLowerCase();
@@ -220,7 +220,7 @@ function contentRoot(html: string): string | undefined {
           if (depth === 0 && start >= 0) {
             const inner = html.slice(start, tag.index);
             // A content root with almost nothing in it is a layout wrapper, not the content.
-            return inner.replace(/<[^>]*>/g, " ").trim().length >= 40 ? inner : undefined;
+            return inner.replace(/<(?<!<[^>]*?<)[^>]*>/g, " ").trim().length >= 40 ? inner : undefined;
           }
         }
       }
@@ -296,7 +296,7 @@ function removeChrome(html: string): { html: string; drops: SanitizeDrop[] } {
 
 /** Crude tag strip, used only to build a human-readable sample of a dropped subtree. */
 function textOf(html: string): string {
-  return decodeEntities(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  return decodeEntities(html.replace(/<(?<!<[^>]*?<)[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
@@ -329,7 +329,7 @@ export function extractTitle(html: string): string | undefined {
     return undefined;
   }
   const captured = html.slice(opener[1], closer[0]);
-  const title = decodeEntities(captured.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  const title = decodeEntities(captured.replace(/<(?<!<[^>]*?<)[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
   return title.length === 0 ? undefined : title;
 }
 

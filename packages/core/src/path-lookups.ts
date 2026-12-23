@@ -130,3 +130,33 @@ export async function checkReadingOnce<T>(
   const result = await check(reads);
   return refuses(result) || !(await reads.changed()) ? result : check(new PathReads(false));
 }
+
+/** The bytes one system call takes for a path, its end included. */
+const SYSTEM_PATH =
+  process.platform === "win32" ? 32_767 : process.platform === "darwin" ? 1_024 : 4_096;
+
+/**
+ * Whether a path goes on below a directory that exists and is too long to look up, so that where it leads is not known.
+ */
+export async function cannotBeResolved(
+  absolute: string,
+  realPath: PathLookup<string>,
+): Promise<boolean> {
+  if (absolute.length * 3 < SYSTEM_PATH || Buffer.byteLength(absolute) < SYSTEM_PATH) return false;
+  let bytes = 0;
+  let from = 0;
+  for (;;) {
+    const next = absolute.indexOf(path.sep, from + 1);
+    const to = next === -1 ? absolute.length : next;
+    const part = Buffer.byteLength(absolute.slice(from, to));
+    if (bytes + part >= SYSTEM_PATH) {
+      // The first directory that cannot be looked up: no name is longer than 255 bytes.
+      return from > 0 && part <= 256 && (await realPath(absolute.slice(0, from))) !== undefined;
+    }
+    bytes += part;
+    from = to;
+  }
+}
+
+/** What a refusal names for such a path. */
+export const UNRESOLVED = "unknown, because the path is too long to resolve";

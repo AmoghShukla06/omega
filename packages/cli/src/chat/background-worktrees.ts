@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { resolveGitStartPoint } from "./chat-worktree.js";
-import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { CHANGED_NAMES_OPTIONS, chatDiffPathspecs } from "./diff-exclusions.js";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 import { formatWorktreeSetupFailure, setupCreatedWorktree } from "./worktree-setup.js";
 
@@ -280,7 +280,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
   const [status, diffStat, diff, commit, changed, untracked] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...await chatDiffPathspecs(worktree.path, (matching) => gitOutput(worktree.path, ["diff", "HEAD", ...CHANGED_NAMES_OPTIONS, ...matching], GIT_DIFF_TIMEOUT_MS, [], false))], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["rev-parse", "HEAD"]),
     gitOutput(worktree.path, ["diff", "--name-only", "HEAD"], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["ls-files", "--others", "--exclude-standard"])

@@ -1411,6 +1411,8 @@ export interface SandboxPolicy {
   readonly timeoutMs?: number;
   /** Variables set for every command. A command's own `env` wins over them. */
   readonly env?: Record<string, string>;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
   /**
    * Pass the whole host environment to commands. Off when unset, in `local` and `docker` mode alike: a local command then starts from `PATH`, `HOME` and the temp-directory variables, plus `env` and `secretEnv`, and a container gets only `env` and `secretEnv`.
    * A `remote` policy that sets it, even to `false`, is refused, whatever its provider: an agent spec with it fails validation, and the first operation that would reach the machine rejects,
@@ -2215,7 +2217,10 @@ export interface SkillManifest {
   readonly metadata?: JsonObject;
 }
 
-/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (a field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
+/** Encodings supported for bytes emitted by a local command's stdout and stderr. */
+export type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+/** One command for `Sandbox.run`: the program, its arguments and how to run it. `LocalSandbox`, `DockerSandbox` and the managed runtime and verifier sandboxes never take a field only `Object.prototype` holds (the field the command does not hold, itself or through its own class or base object, is absent) and pass on only `env`'s own entries (the managed sandboxes hand a provider's `exec` a copy with no prototype); a `remote` sandbox reads `timeoutMs` that way and hands the command to the registered provider's sandbox as the caller passed it. */
 export interface SandboxRunCommand {
   /** The program to run, such as `"node"` or `"git"`. It is started directly, not through a shell. */
   readonly command: string;
@@ -2247,6 +2252,8 @@ export interface SandboxRunCommand {
    * chunk observers still see every byte.
    */
   readonly maxOutputBytes?: number;
+  /** Decodes local command output; by default UTF-8, and on Windows the console code page for output that is not UTF-8. */
+  readonly outputEncoding?: SandboxOutputEncoding;
 }
 
 /**
@@ -2261,6 +2268,8 @@ export interface SandboxRunCommand {
 export interface SandboxCommandUnresolved {
   readonly factor: "unresolvable_shell_construct" | "unresolvable_path_shape" | "confined_file_delete";
   readonly detail: string;
+  /** The protected path the command names, when it is known. */
+  readonly path?: string;
 }
 
 /** What `Sandbox.run` would do with a command, decided without spawning it. */
@@ -2443,6 +2452,8 @@ export interface SandboxDeleteDirectoryOptions {
 export interface Sandbox {
   /** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */
   readonly mode: SandboxPolicy["mode"];
+  /** Absolute host workspace root when the sandbox has one. Used for platform-specific UX hints only. */
+  readonly root?: string;
   /**
    * Where tools save output too long to return, for the agent to read back: an absolute path, or one relative to the
    * root. Unset: `.tool-output` at the root. Set it when the root is itself graded or delivered, or when commands do
@@ -2966,6 +2977,8 @@ export interface SandboxProtectedSearchPath {
 export interface SandboxSearchProtection {
   /** The protected paths below the search path that exist now, so the search need not walk them. */
   readonly excluded: readonly SandboxProtectedSearchPath[];
+  /** `SandboxAntiLeakPolicy.forbiddenNames` entries, to leave out wherever they are below the search path. An engine need not apply an entry such as `.env.*`: `protectedPathOf` still decides each result. */
+  readonly excludedNames?: readonly string[];
   /** The protected path that `path` (relative to the sandbox root, or absolute) is or is inside, links resolved; `undefined` when a read of it is allowed. */
   readonly protectedPathOf: (path: string) => Promise<string | undefined>;
   /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */

@@ -5,7 +5,7 @@ import { ProviderRegistry } from "./models.js";
 import { ToolRegistry, defineTool } from "./tools.js";
 import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-budget.js";
 import type { RuntimeMiddleware, RuntimeMiddlewareContext } from "./runtime-middleware.js";
-import type { AgentSpec, Message, ModelProvider, ModelRequest, ModelResponse, ToolCall } from "./types.js";
+import type { AgentSpec, ContentPart, Message, ModelProvider, ModelRequest, ModelResponse, ToolCall } from "./types.js";
 
 const testAgent: AgentSpec = {
   id: "prebuilt-test", name: "Prebuilt test", instructions: "Help the caller.",
@@ -453,6 +453,57 @@ describe("prebuilt retries and provider fallback", () => {
     await expect(wrapper.generate({ ...request(), signal: controller.signal })).rejects.toBe(reason);
     expect(fallback).not.toHaveBeenCalled();
     expect(() => core.withModelFallback([])).toThrow(RangeError);
+  });
+});
+
+describe("a fallback chain and a request with an image", () => {
+  const request = (messages: Message[]): ModelRequest => ({ agent: testAgent, messages, tools: [], modalities: ["text"] });
+  const image: Message & { content: ContentPart[] } = { role: "user", content: [
+    { type: "text", text: "What is this?" }, { type: "image", data: "AAAA", mimeType: "image/png" }
+  ] };
+  const member = (id: string, supports: ModelProvider["supports"], generate: () => Promise<ModelResponse>) =>
+    ({ id, supports, generate: vi.fn(generate) });
+  const run = (chain: readonly ModelProvider[]) => new OmegaRuntime({
+    providers: new ProviderRegistry().register(core.withModelFallback(chain))
+  }).run({ ...testAgent, tools: [] }, { input: image.content });
+  const failing = (error: Error) => async (): Promise<ModelResponse> => { throw error; };
+
+  it("sends it to a primary that reads images when a fallback reads only text", async () => {
+    const primary = member(testAgent.model, ["text", "image"], async () => ({ content: "A cat." }));
+    const textOnly = member("text-only", ["text"], async () => ({ content: "unexpected" }));
+    expect(core.withModelFallback([primary, textOnly]).supports).toEqual(["text", "image"]);
+    expect((await run([primary, textOnly])).messages.at(-1)?.content).toBe("A cat.");
+    expect(primary.generate).toHaveBeenCalledTimes(1);
+    expect(textOnly.generate).not.toHaveBeenCalled();
+  });
+
+  it("passes over a text-only fallback and uses the next one that reads images", async () => {
+    const primary = member(testAgent.model, ["text", "image"], failing(new Error("503 service unavailable")));
+    const textOnly = member("text-only", ["text"], async () => ({ content: "unexpected" }));
+    const last = member("last", ["text", "image"], async () => ({ content: "A cat." }));
+    const chain = core.withModelFallback([primary, textOnly, last]);
+    expect(await chain.generate(request([image]))).toEqual({
+      content: "A cat.", metadata: { fallbackFrom: testAgent.model, fallbackTo: "last" }
+    });
+    expect(textOnly.generate).not.toHaveBeenCalled();
+    // The same chain still uses the text-only model for text.
+    expect((await chain.generate(request([]))).content).toBe("unexpected");
+  });
+
+  it("throws the primary's own error when no fallback reads images", async () => {
+    const error = new Error("503 service unavailable");
+    const primary = member(testAgent.model, ["text", "image"], failing(error));
+    const textOnly = member("text-only", ["text"], async () => ({ content: "unexpected" }));
+    await expect(core.withModelFallback([primary, textOnly]).generate(request([image]))).rejects.toBe(error);
+    expect(textOnly.generate).not.toHaveBeenCalled();
+  });
+
+  it("refuses it before any call when the primary reads only text", async () => {
+    const textOnly = member(testAgent.model, ["text"], async () => ({ content: "unexpected" }));
+    const reads = member("reads-images", ["text", "image"], async () => ({ content: "unexpected" }));
+    await expect(run([textOnly, reads])).rejects.toThrow("does not support required modalities: image");
+    expect(textOnly.generate).not.toHaveBeenCalled();
+    expect(reads.generate).not.toHaveBeenCalled();
   });
 });
 

@@ -25,7 +25,7 @@ Run agents on models that Groq hosts by writing `groq:<model>` as the agent's mo
 | Tool calls | yes | A tool name is sent with each character other than letters, digits, `_` and `-` replaced by `_`, and mapped back |
 | Streaming | yes | The runtime streams by default and asks for usage in the last chunk |
 | Token usage | yes | `result.usage` adds up every call of the run |
-| Image input | yes | Sent as `image_url` parts; the model you name must accept images |
+| Image input | yes | Sent as `image_url` parts; the model you name must accept images. `openai/gpt-oss-120b` and `openai/gpt-oss-20b` read text only, so Omega refuses the image before the call |
 | File, audio and video input | no | Refused before the request is sent |
 | Temperature | yes | From a run's `modelSettings.temperature`, else the agent's spec |
 | Output cap (`max_tokens`) | yes | The run's cap (a spend budget's per-call cap, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set), else `defaultMaxOutputTokens` on `chatCompletionsModel`, else none |

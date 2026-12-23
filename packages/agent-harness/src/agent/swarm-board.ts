@@ -129,7 +129,7 @@ function namesGrader(cleaned: string, roots: readonly string[]): boolean {
     }
     // Brackets and question marks delimit literal paths, even though they can also form glob syntax.
     for (const [part] of token.matchAll(/[^\[\]?]+/gu)) {
-      const path = lookupPath(pathOperand(part).replace(/[^\p{L}\p{N}/]+$/u, ""));
+      const path = lookupPath(pathOperand(part).replace(/(?<![^\p{L}\p{N}/])[^\p{L}\p{N}/]+$/u, ""));
       if (path.startsWith("/") && roots.some((root) => path === root || path.startsWith(`${root}/`) || root === "/")) return true;
     }
   }

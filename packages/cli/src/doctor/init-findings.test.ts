@@ -105,6 +105,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
         "",
         "  core",
         `    ✓ Node.js · Node ${process.version}`,
+        "    ✓ Windows shell prerequisites · not applicable",
         "    ✓ update cache · none yet",
         "    ✓ browser tools · not checked",
         "  model",
@@ -184,7 +185,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const report = JSON.parse(out) as { protocol: string; ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
       expect(report.protocol).toBe("omega-doctor-report/v1");
       expect(report.ok).toBe(true);
-      expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
+      expect(report.summary).toEqual({ ok: 11, warn: 2, fail: 0 });
       expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS, "init-sandbox"]);
       const row = report.checks[report.checks.length - 1]!;
       expect(row).toMatchObject({
@@ -281,7 +282,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     it("--json carries the same measured text, and the summary counts are unchanged", async () => {
       writeSpec("echo");
       const report = JSON.parse((await run(["--json"])).out) as { summary: Record<string, number>; checks: Array<Record<string, unknown>> };
-      expect(report.summary).toEqual({ ok: 10, warn: 1, fail: 0 });
+      expect(report.summary).toEqual({ ok: 11, warn: 1, fail: 0 });
       expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
       expect(report.checks.find((r) => r.id === "credentials")).toMatchObject({
         status: "warn",

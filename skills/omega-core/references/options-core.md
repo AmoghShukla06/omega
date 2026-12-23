@@ -1310,13 +1310,13 @@ Fields: `command (from SandboxExecInput)`, `args (from SandboxExecInput)`, `cwd 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sdk/types.ts`; reached from `HarnessConfig.container`.
 
-Fields: `runtime`, `image (from ContainerSandboxProviderConfig)`, `user (from ContainerSandboxProviderConfig)`, `memory (from ContainerSandboxProviderConfig)`, `network (from ContainerSandboxProviderConfig)`, `defaultTimeoutMs (from ContainerSandboxProviderConfig)`, `baseDir (from ContainerSandboxProviderConfig)`, `workspaceDeletion (from ContainerSandboxProviderConfig)`, `maxOutputBytes (from ContainerSandboxProviderConfig)`, `cpus (from ContainerSandboxProviderConfig)`, `pidsLimit (from ContainerSandboxProviderConfig)`, `readOnlyRootfs (from ContainerSandboxProviderConfig)`, `tmpfsSize (from ContainerSandboxProviderConfig)`, `capDropAll (from ContainerSandboxProviderConfig)`, `noNewPrivileges (from ContainerSandboxProviderConfig)`, `seccompProfile (from ContainerSandboxProviderConfig)`, `apparmorProfile (from ContainerSandboxProviderConfig)`, `userNamespace (from ContainerSandboxProviderConfig)`, `workspaceRemovalPreparation (from ContainerSandboxProviderConfig)`, `workspaceAllocationCheckpoint (from ContainerSandboxProviderConfig)`.
+Fields: `runtime`, `image (from ContainerSandboxProviderConfig)`, `user (from ContainerSandboxProviderConfig)`, `memory (from ContainerSandboxProviderConfig)`, `network (from ContainerSandboxProviderConfig)`, `defaultTimeoutMs (from ContainerSandboxProviderConfig)`, `baseDir (from ContainerSandboxProviderConfig)`, `workspaceDeletion (from ContainerSandboxProviderConfig)`, `containerRuntime (from ContainerSandboxProviderConfig)`, `maxOutputBytes (from ContainerSandboxProviderConfig)`, `cpus (from ContainerSandboxProviderConfig)`, `pidsLimit (from ContainerSandboxProviderConfig)`, `readOnlyRootfs (from ContainerSandboxProviderConfig)`, `tmpfsSize (from ContainerSandboxProviderConfig)`, `capDropAll (from ContainerSandboxProviderConfig)`, `noNewPrivileges (from ContainerSandboxProviderConfig)`, `seccompProfile (from ContainerSandboxProviderConfig)`, `apparmorProfile (from ContainerSandboxProviderConfig)`, `userNamespace (from ContainerSandboxProviderConfig)`, `workspaceRemovalPreparation (from ContainerSandboxProviderConfig)`, `workspaceAllocationCheckpoint (from ContainerSandboxProviderConfig)`.
 
 ## ContainerSandboxProviderConfig
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox-docker/types.ts`; reached from `createContainerSandboxProvider(config) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `baseDir`, `workspaceDeletion`, `binaryPath`, `image`, `network`, `defaultTimeoutMs`, `maxOutputBytes`, `memory`, `cpus`, `pidsLimit`, `readOnlyRootfs`, `tmpfsSize`, `capDropAll`, `noNewPrivileges`, `seccompProfile`, `apparmorProfile`, `user`, `userNamespace`, `workspaceRemovalPreparation`, `workspaceAllocationCheckpoint`.
+Fields: `baseDir`, `workspaceDeletion`, `binaryPath`, `containerRuntime`, `image`, `network`, `defaultTimeoutMs`, `maxOutputBytes`, `memory`, `cpus`, `pidsLimit`, `readOnlyRootfs`, `tmpfsSize`, `capDropAll`, `noNewPrivileges`, `seccompProfile`, `apparmorProfile`, `user`, `userNamespace`, `workspaceRemovalPreparation`, `workspaceAllocationCheckpoint`.
 
 ## ContainerWorkspaceDedicatedUidDeletionCapabilityConfig
 
@@ -2222,7 +2222,7 @@ Fields: `image`, `binaryPath`, `memory`, `cpus`, `pidsLimit`, `namePrefix`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandbox(policy)`.
 
-Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `memory`, `cpus`, `userNamespace`.
+Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `containerRuntime`, `memory`, `cpus`, `userNamespace`.
 
 ## DocumentLoaderOptions
 
@@ -3692,7 +3692,7 @@ Fields: `canonicalRoot`, `runTimeoutMs`, `tmpRoot`, `seedFromCanonical`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `LocalSandbox(rootOrPolicy)`.
 
-Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
+Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
 
 ## LoginWallInput
 
@@ -3830,7 +3830,7 @@ Fields: `kind`, `envPassthrough`, `browserAllowedOrigins`, `defaultTimeoutMs`, `
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/managed-sandbox/types.ts`; reached from `createManagedSandbox().startService(input) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `secretKeys`, `id (from StartServiceInput)`, `command (from StartServiceInput)`, `argv (from StartServiceInput)`, `env (from StartServiceInput)`, `envPassthrough (from StartServiceInput)`, `ports (from StartServiceInput)`, `cwd (from StartServiceInput)`, `healthPath (from StartServiceInput)`, `readinessTimeoutMs (from StartServiceInput)`, `maxLogBytes (from StartServiceInput)`.
+Fields: `secretKeys`, `id (from StartServiceInput)`, `command (from StartServiceInput)`, `argv (from StartServiceInput)`, `env (from StartServiceInput)`, `envPassthrough (from StartServiceInput)`, `ports (from StartServiceInput)`, `cwd (from StartServiceInput)`, `healthPath (from StartServiceInput)`, `readinessTimeoutMs (from StartServiceInput)`, `onProgress (from StartServiceInput)`, `maxLogBytes (from StartServiceInput)`.
 
 ## ManagedTaskOwnerInput
 
@@ -6866,7 +6866,7 @@ Fields: `score`, `minScore`, `topN (from Limit)`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox-docker/run-args.ts`; reached from `buildRunArgs(policy) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `binaryPath`, `image`, `network`, `memory`, `cpus`, `pidsLimit`, `readOnlyRootfs`, `tmpfsSize`, `capDropAll`, `noNewPrivileges`, `seccompProfile`, `apparmorProfile`, `user`, `userNamespace`.
+Fields: `binaryPath`, `runtime`, `image`, `network`, `memory`, `cpus`, `pidsLimit`, `readOnlyRootfs`, `tmpfsSize`, `capDropAll`, `noNewPrivileges`, `seccompProfile`, `apparmorProfile`, `user`, `userNamespace`.
 
 ## ResolveProviderOptions
 
@@ -7232,7 +7232,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `forbiddenNames`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -7292,7 +7292,7 @@ Fields: `probeDocker`, `dockerSwitch`, `fullOptIn`, `platform (from SandboxNetwo
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `mode`, `provider`, `egressAllowlist`, `image`, `containerWorkspaceRoot`, `root`, `network`, `dockerNetwork`, `dockerSocket`, `timeoutMs`, `env`, `inheritEnv`, `secretEnv`, `commandAllowlist`, `trustedCommandLines`, `commandDenylist`, `maxOutputBytes`.
+Fields: `mode`, `provider`, `egressAllowlist`, `image`, `containerWorkspaceRoot`, `root`, `network`, `dockerNetwork`, `dockerSocket`, `timeoutMs`, `env`, `outputEncoding`, `inheritEnv`, `secretEnv`, `commandAllowlist`, `trustedCommandLines`, `commandDenylist`, `maxOutputBytes`.
 
 ## SandboxPooledClaimOptions
 
@@ -7310,7 +7310,7 @@ Fields: `baseDir`, `defaultTimeoutMs`, `maxOutputBytes`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `command`, `args`, `cwd`, `timeoutMs`, `env`, `stdin`, `signal`, `onStdoutChunk`, `onStderrChunk`, `maxOutputBytes`.
+Fields: `command`, `args`, `cwd`, `timeoutMs`, `env`, `stdin`, `signal`, `onStdoutChunk`, `onStderrChunk`, `maxOutputBytes`, `outputEncoding`.
 
 ## SandboxVerificationWorkspaceOptions
 
@@ -7796,7 +7796,7 @@ Fields: `sessionId`, `image`, `novncPort`, `cdpPort`, `memory`, `pidsLimit`, `sh
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox/service-types.ts`; reached from `createContainerSandboxProvider().startService(input) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `id`, `command`, `argv`, `env`, `envPassthrough`, `ports`, `cwd`, `healthPath`, `readinessTimeoutMs`, `maxLogBytes`.
+Fields: `id`, `command`, `argv`, `env`, `envPassthrough`, `ports`, `cwd`, `healthPath`, `readinessTimeoutMs`, `onProgress`, `maxLogBytes`.
 
 ## StepBackRetrieverOptions
 
@@ -7994,7 +7994,7 @@ Fields: `botToken`, `fetch`, `format`.
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/adapters/telegram.ts`; reached from `createTelegramPoller(options) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `botToken`, `runner`, `fetch`, `timeoutSec`, `errorBackoffMs`, `sleep`, `onDispatchError`, `concurrentDispatch`.
+Fields: `botToken`, `runner`, `fetch`, `timeoutSec`, `errorBackoffMs`, `startupRetries`, `statusIntervalMs`, `sleep`, `onDispatchError`, `onStatus`, `concurrentDispatch`.
 
 ## TenantAdmissionOptions
 
@@ -8210,7 +8210,7 @@ Fields: `onEvict`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/tools.ts`; reached from `createToolMediaAdmissionBudget(limits) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxParts`, `maxEncodedBytes`.
+Fields: `maxParts`, `maxEncodedBytes`, `evictToParts (from ToolMediaAdmissionLimits)`.
 
 ## ToolMediaReserveOptions
 

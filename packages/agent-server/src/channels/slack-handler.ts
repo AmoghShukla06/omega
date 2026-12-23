@@ -32,9 +32,9 @@ export interface SlackChannelHandlerConfig extends SlackChannelPostConfig {
   readonly allowedBots?: readonly string[];
   /** Opt in to DMs from allowed users without a channel allow-list entry. Defaults to false. */
   readonly allowDirectMessages?: boolean;
-  /** Require an explicit @mention before a message runs. Defaults to true in channels and false in DMs. */
+  /** Run a message only when it mentions the bot, in channels and DMs. Defaults to false: every allowed message runs. */
   readonly requireMention?: boolean;
-  /** After a mention activates a thread, allow unmentioned replies in that thread only. Defaults to false. */
+  /** A mention starts a thread, whose replies then need none. Alone, it requires a mention in channels only. Defaults to false. */
   readonly threadMentionOnly?: boolean;
   /**
    * How a top-level DM (one not inside a Slack thread) is answered. `"threaded"` (the default) replies in the
@@ -331,7 +331,7 @@ function threadContext(messages: readonly unknown[], root: string, latest: strin
     const id = typeof user === "string" ? user.replace(/[^A-Za-z0-9_-]/g, "") : "";
     const who = id !== "" ? `<@${id}>` : typeof botId === "string" ? "bot" : undefined;
     if (who === undefined) continue;
-    const line = `${who}: ${text.replace(/\s*[\r\n]+\s*/g, " ").trim()}`, cost = line.length + (lines.length > 0 ? 1 : 0);
+    const line = `${who}: ${text.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space)).trim()}`, cost = line.length + (lines.length > 0 ? 1 : 0);
     if (size + cost > THREAD_CONTEXT_CHARS) {
       // The newest message alone is longer than the budget: keep its start, without splitting a surrogate pair.
       if (lines.length === 0) {
@@ -1428,7 +1428,7 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
       return reply(400, { error: "Missing event identity" });
     }
     // Slack delivers an app_mention separately from the underlying message. Text mentions are accepted too, so an installation
-    // that subscribes only to message events still has the same gate. DMs intentionally default to bypassing this policy.
+    // that subscribes only to message events still has the same gate. By default nothing needs a mention.
     const mentionToken = `<@${config.botUserId}>`, namedMentionToken = `<@${config.botUserId}|`;
     const mention = envelope.event?.type === "app_mention" ||
       (typeof envelope.event?.text === "string" && (envelope.event.text.includes(mentionToken) || envelope.event.text.includes(namedMentionToken)));
@@ -1436,7 +1436,7 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
     const flat = config.directMessages === "flat" && event.source.chatType === "dm" && event.source.threadId === undefined;
     const key = createHash("sha256").update(JSON.stringify(flat ? [config.deploymentId, "slack", config.teamId, config.appId, config.entryId, event.source.chatId]
       : [config.deploymentId, "slack", config.teamId, config.appId, config.entryId, event.source.chatId, root])).digest("hex");
-    const mentionRequired = config.requireMention ?? event.source.chatType !== "dm";
+    const mentionRequired = config.requireMention ?? (config.threadMentionOnly === true && event.source.chatType !== "dm");
     const threadActivated = config.threadMentionOnly === true && mentionedThreads.has(key);
     if (mentionRequired && !mention && !threadActivated) return reply(200, { ok: true });
     // An ignored channel message must not fail just because the bot token is unavailable: no delivery will be attempted.

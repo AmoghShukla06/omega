@@ -2293,7 +2293,7 @@
       "fn": "sanitizeCredentialSafeHtml.splitUrlCandidates",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "run.replace(/,+$/u, \"\")",
+      "site": "run.replace(/(?<!,),+$/u, \"\")",
       "inventory": null,
       "reason": "egress gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
@@ -6062,15 +6062,6 @@
     {
       "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
       "fn": "createResumeSlashCommand.run",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
-      "fn": "createHistorySlashCommand.run",
       "category": "proto-read",
       "field": "userId",
       "site": "input.userId",
@@ -12574,15 +12565,6 @@
       "site": "report.agentId",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/plugin-command.ts",
-      "fn": "addPlugin",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/plugin-command.ts",
@@ -31044,15 +31026,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
-      "file": "packages/core/src/worker-patch-capture.ts",
-      "fn": "redactPatchDiffSecrets",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "out.replace(pattern, replacement)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/core/src/worker-recovery-execution.ts",
       "fn": "isOmegaWorkerRecoveryTransition",
       "category": "proto-read",
@@ -32470,7 +32443,7 @@
       "fn": "scrubDlqError",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[A-Z0-9...",
+      "site": "raw .replace(/\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}=*/g, \"Bearer [REDACTED]\") .replace(/\\b(?=[A-Z0-9_]*?(?:SECRET|TOKEN|PASSWORD|API_KEY))([A...",
       "inventory": null,
       "reason": "egress gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): regexp-decision on redaction; open"
     },

@@ -125,6 +125,16 @@ export function wrapWords(line: string, width: number): string[] {
   if (approvalCellWidth(line) <= columns) return [line];
   const characters = approvalPaintUnits(line, columns);
   const rows: string[] = [];
+  /** Whether the word after `space` has begun by `end` and is wider than a row: it is cut in any case, so it starts here. */
+  const continuesHere = (space: number, end: number): boolean => {
+    let index = space;
+    while (characters[index]?.value === " ") index += 1;
+    if (index >= end) return false;
+    let cells = 0;
+    for (; index < characters.length && characters[index]!.value !== " " && cells <= columns; index += 1)
+      cells += paintUnitWidth(characters[index]!.value);
+    return cells > columns;
+  };
   let start = 0;
   while (start < characters.length) {
     let end = start;
@@ -146,7 +156,7 @@ export function wrapWords(line: string, width: number): string[] {
       rows.push(styledCharsToString(characters.slice(start)));
       break;
     }
-    if (space > start) {
+    if (space > start && !continuesHere(space, end)) {
       let last = space;
       while (last > start && characters[last - 1]!.value === " ") last -= 1;
       rows.push(styledCharsToString(characters.slice(start, last)));

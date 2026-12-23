@@ -14,6 +14,7 @@ The spec is one JSON object:
                                        after the end of the previous wait's match
              ["sleep", seconds]        keep reading for that long
              ["quiet", seconds, max]   read until the output has been quiet that long (at most max)
+             ["resize", cols, rows]    change the terminal's size (the program gets SIGWINCH)
              ["mark"]                  record the current byte offset
 
 Prints {"ok", "failedWait", "marks", "raw"}: marks holds one byte offset of the raw output per wait
@@ -98,6 +99,9 @@ for step in spec["steps"]:
         end = time.time() + step[2]
         while alive and time.time() < end and time.time() - last_output < step[1]:
             alive = pump(0.05)
+    elif kind == "resize":
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", step[2], step[1], 0, 0))
+        last_output = time.time()
     elif kind == "mark":
         marks.append(len(buf))
     elif kind == "wait":

@@ -37,6 +37,8 @@ describe("chat help text", () => {
     expect(text).not.toContain("default 8; explicit maximum 256");
     expect(text).toContain("In chat: `@path` adds a file as context; `!command` runs a shell line in the sandbox (`!help`).");
     expect(text).toContain("Ctrl-C stops the active turn and keeps the session; a second Ctrl-C at an idle prompt exits.");
+    expect(text).toContain("ssh -N -L 8787:127.0.0.1:8787 user@host");
+    expect(text).toContain("npm i -g @future-agi/omega@latest");
     // Vocabulary sweep: internal jargon stays out of the --help display copy (command NAMES may remain).
     expect(text).not.toMatch(/receipt/i);
     expect(text).not.toContain("posture");

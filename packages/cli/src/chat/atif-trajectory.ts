@@ -154,7 +154,7 @@ export function resolveLaunchReasoningEffort(
   }
   const normalized = normalizeChatEffortMode(lower);
   if (normalized === undefined) return undefined;
-  return { raw: normalized, wire: normalized };
+  return normalized === "off" ? { raw: normalized } : { raw: normalized, wire: normalized };
 }
 
 /** Parse a positive integer launch option from CLI flag or env variable. */

@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename } from "node:fs/promises";
+import { chmod, lstat, mkdir, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 // No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
@@ -398,7 +398,7 @@ export class OmegaConnectStore {
     } finally {
       await handle.close();
     }
-    await rename(tmp, this.file); noteConnectStoreWritten();
+    await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 

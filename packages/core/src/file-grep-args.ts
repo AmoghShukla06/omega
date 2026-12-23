@@ -43,6 +43,8 @@ export interface GrepArgumentPlan {
 export interface GrepProtection {
   /** ripgrep globs that leave out the protected paths. They follow the request's own glob, because the last matching glob wins. */
   readonly ripgrepGlobs: readonly string[];
+  /** The `grep` options that leave out protected names, after the request's own `--include` for the same reason. */
+  readonly grepOptions: readonly string[];
 }
 
 /**
@@ -86,6 +88,7 @@ export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtect
     if (basenameOnly) posix.push(`--include=${request.glob}`);
     else posixDropped.push(`glob '${request.glob}' (grep matches basenames only)`);
   }
+  posix.push(...(protection?.grepOptions ?? []));
   if (request.includeIgnored !== true) posixDropped.push(".gitignore filtering (needs ripgrep)");
   if (request.includeHidden === true) posixDropped.push("hidden-file control (grep always descends into dotfiles)");
   posixDropped.push(`per-line length cap of ${maxColumns} characters`);

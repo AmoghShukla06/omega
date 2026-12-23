@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6766 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6784 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -129,7 +129,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 48 |
 | `@omega/core/harness-os-society-scheduler` | Compatibility shim. The society mesh + scheduler module was decomposed into `./harness-os/society/`; this file preserves the original public import path. | `packages/core/src/harness-os-society-scheduler.ts` | 34 |
 | `@omega/core/harness-os-realtime-rooms` | Compatibility shim. The realtime room provider module was decomposed into `./harness-os/realtime/`; this file preserves the original public import path. | `packages/core/src/harness-os-realtime-rooms.ts` | 33 |
-| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 53 |
+| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 55 |
 | `@omega/core/harness-os-sdk` | Omega Agent Harness OS - SDK (stable public import path). | `packages/core/src/harness-os-sdk.ts` | 18 |
 | `@omega/core/harness-os-managed-agents` | Managed Deployable Agents (Phase 11) — stable public import path. | `packages/core/src/harness-os-managed-agents.ts` | 137 |
 | `@omega/core/harness-os-model-planner` | Model-Driven Planner (Phase 11, executor lane) — stable public import path. | `packages/core/src/harness-os-model-planner.ts` | 9 |

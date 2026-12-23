@@ -164,11 +164,14 @@ export {
 export {
   appendJsonlSync,
   ensureParentDir,
+  renameSyncWithRetry,
+  renameWithRetry,
   repairJsonlTailSync,
   readJsonSync,
   readJsonlSync,
   writeJsonAtomicSync,
   type JsonlLoadResult,
   type JsonlTailRepair,
-  type PersistenceWriteOptions
+  type PersistenceWriteOptions,
+  type RenameRetryOptions
 } from "./persistence.js";

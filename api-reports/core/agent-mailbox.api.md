@@ -1057,6 +1057,9 @@ export const OMEGA_AGENT_MAILBOX_SESSION_PROTOCOL: "omega-agent-mailbox-session/
 export const OMEGA_AGENT_MAILBOX_SNAPSHOT_PROTOCOL: "omega-agent-mailbox-snapshot/v0";
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -1070,6 +1073,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];

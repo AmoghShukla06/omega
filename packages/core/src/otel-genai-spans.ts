@@ -12,7 +12,7 @@ import { genAiToken, genAiTokens } from "./runtime-model-response-telemetry.js";
 import { ownField, regExpTest } from "./own-fields.js";
 import { customSpanData } from "./trace-context/custom-span-data.js";
 import { modelCostAttributes, runCostAttributes } from "./otel-genai-cost.js";
-import { findModelCallEnd, closesToolCall } from "./trace-call-lifecycle.js";
+import { indexCallEnds } from "./trace-call-lifecycle.js";
 import type { OTelGenAISpan, OTelGenAISpanOptions } from "./tracing.js";
 import type { JsonObject, JsonValue, TraceEvent, TraceEventKind } from "./types.js";
 
@@ -47,21 +47,21 @@ export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options
   const sorted = [...events].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const rootSpans = rootRunSpans(sorted, keep);
   const spans: OTelGenAISpan[] = [...rootSpans];
-
+  const callEnds = indexCallEnds(sorted), retrieverEnd = indexRetrieverStepEnds(sorted);
   for (const event of sorted) {
     if (event.kind === "eval.case.finished") spans.push(evaluationSpan(event));
     if (event.kind === "model.requested") {
-      const response = findModelCallEnd(event, sorted);
+      const response = callEnds.modelCallEnd(event);
       spans.push(modelSpan(event, response, rootSpanId(event.runId)));
     } else if (event.kind === "span.custom") {
       spans.push(customSpan(event, keep));
     } else if (event.kind === "model.embedded") {
       spans.push(embeddingSpan(event, rootSpanId(event.runId)));
     } else if (event.kind === "tool.started") {
-      const finished = sorted.find((candidate) => closesToolCall(event, candidate));
+      const finished = callEnds.toolCallEnd(event);
       spans.push(toolSpan(event, finished, rootSpanId(event.runId), keep));
     } else if (event.kind === "retriever.started") {
-      const ended = sorted.find((candidate) => closesRetrieverStep(event, candidate));
+      const ended = retrieverEnd(event);
       spans.push(retrieverSpan(event, ended));
     } else if (isMeasuredRecall(event)) {
       spans.push(retrievalSpan(event, rootSpanId(event.runId)));
@@ -140,7 +140,7 @@ function eventDataFilter(allowlist: ReadonlySet<string> | "all"): EventDataFilte
 function rootRunSpans(events: readonly TraceEvent[], keep: EventDataFilter): OTelGenAISpan[] {
   const byRun = new Map<string, TraceEvent[]>();
   for (const event of events) {
-    byRun.set(event.runId, [...(byRun.get(event.runId) ?? []), event]);
+    const list = byRun.get(event.runId); if (list) list.push(event); else byRun.set(event.runId, [event]);
   }
 
   return Array.from(byRun.entries()).flatMap(([runId, runEvents]) => {
@@ -174,7 +174,7 @@ function rootRunSpans(events: readonly TraceEvent[], keep: EventDataFilter): OTe
         endTime: end.timestamp,
         status,
         attributes: compactAttributes({
-          ...runCostAttributes(runEvents),
+          ...runCostAttributes(runEvents, indexCallEnds(runEvents).modelCallEnd),
           "gen_ai.operation.name": "invoke_agent",
           "gen_ai.provider.name": "omega",
           "gen_ai.agent.id": agentId,
@@ -660,4 +660,47 @@ function stringArrayAttr(value: JsonValue | undefined): string[] | undefined {
 
 function objectAttr(value: JsonValue | undefined): JsonObject | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * Same result as `events.find((event) => closesRetrieverStep(started, event))`. The first lookup groups the
+ * `retriever.finished` and `retriever.failed` events by run, in list order; a run's first lookup reads their
+ * `startedEventId` once and keeps the first end naming each id, so a trace without retriever steps, or a run
+ * never looked up, reads no event data. A run with such an end whose `data` is not an object keeps the scan,
+ * which reads that `data` (and throws on a missing one) exactly where it always did.
+ */
+function indexRetrieverStepEnds(events: readonly TraceEvent[]): (started: TraceEvent) => TraceEvent | undefined {
+  let endsByRun: Map<string, TraceEvent[]> | undefined;
+  const byStartedId = new Map<string, ReadonlyMap<string, TraceEvent> | "scan">();
+  const scan = (started: TraceEvent) => events.find((event) => closesRetrieverStep(started, event));
+  return (started) => {
+    if (typeof started.id !== "string") return scan(started);
+    if (endsByRun === undefined) {
+      endsByRun = new Map();
+      for (const event of events) {
+        if (event.kind !== "retriever.finished" && event.kind !== "retriever.failed") continue;
+        const list = endsByRun.get(event.runId);
+        if (list) list.push(event);
+        else endsByRun.set(event.runId, [event]);
+      }
+    }
+    let ends = byStartedId.get(started.runId);
+    if (ends === undefined) {
+      const runEnds = endsByRun.get(started.runId) ?? [];
+      ends = runEnds.some((event) => typeof event.data !== "object" || event.data === null) ? "scan" : firstEndByStartedId(runEnds);
+      byStartedId.set(started.runId, ends);
+    }
+    return ends === "scan" ? scan(started) : ends.get(started.id);
+  };
+}
+
+function firstEndByStartedId(ends: readonly TraceEvent[]): ReadonlyMap<string, TraceEvent> {
+  const first = new Map<string, TraceEvent>();
+  for (const event of ends) {
+    const startedId = ownField(event.data, "startedEventId");
+    if (typeof startedId === "string" && !first.has(startedId)) first.set(startedId, event);
+  }
+  return first;
 }

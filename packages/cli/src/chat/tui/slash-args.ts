@@ -171,6 +171,7 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   // The whole ladder, for a surface that does not know the model. The full-screen terminal replaces it with
   // the CURRENT model's own levels (effort-slash-args.ts), so it never offers a level the model lacks.
   "/effort": [
+    { value: "off", summary: "disable reasoning; send no effort setting" },
     { value: "low", summary: "least native reasoning" },
     { value: "medium", summary: "default native reasoning" },
     { value: "high", summary: "strong native reasoning" },

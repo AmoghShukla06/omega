@@ -53,7 +53,7 @@ export function createGatewayStop(sessions: GatewaySessionBrain): GatewayStop {
         if (commandOwnsProcess()) killOwnGroupChildrenNow();
       };
       const second = createSecondSignal(GATEWAY_STOP_SECOND_MS, leave);
-      second.stopping();
+      second.stopping(); // the caller removes its handlers only after this, so a signal in between is not lost
       // The whole stop counts as a command, so a second signal shortens it instead of ending the process at once:
       // a message left without an answer would keep its record, and would then be skipped at the next start.
       await second.command(async () => {

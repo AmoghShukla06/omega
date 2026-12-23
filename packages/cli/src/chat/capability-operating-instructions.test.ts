@@ -149,6 +149,7 @@ describe("capability operating instructions", () => {
     expect(text).toContain("background work must pass the merge gate");
     expect(text).toContain("let risky tools continue through Omega approval gates");
     expect(text).toContain("Protected local paths are denied by the chat sandbox");
+    expect(text).toContain("variants such as `.env.local` (not templates such as `.env.example`)");
     expect(text).toContain("clone into an explicit");
     expect(text).toContain("instead of checks like `test -d .git`");
     expect(text).toContain("Remote repository URLs ending in `.git` are allowed");

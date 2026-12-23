@@ -19,6 +19,7 @@ import {
   type PromptVersion
 } from "@omega/core";
 import { promptRemoteCommand } from "./prompt-remote.js"; import { fileReadReason } from "./file-read-reason.js";
+import { readStdinBounded } from "./stdin-input.js";
 import { PROMPT_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 
 export interface PromptCommandIo {
@@ -338,11 +339,7 @@ function metadataFromArgs(args: string[], flag = "--metadata"): JsonObject | und
 }
 
 async function readStdin(stdin: AsyncIterable<Buffer | string>): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return readStdinBounded(stdin);
 }
 
 function tagsFromArgs(args: string[]): string[] {

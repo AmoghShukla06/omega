@@ -270,11 +270,11 @@ const SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
   },
   // JWT literals (three base64url segments starting with eyJ)
   {
-    pattern: /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9-])/,
+    pattern: /(?<![A-Za-z0-9])eyJ(?<!(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9-])/,
     label: "JWT token literal"
   },
   // Basic-auth credentialed URLs
-  { pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/i, label: "credentialed URL" },
+  { pattern: /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/i, label: "credentialed URL" },
   // URL query secrets (?api_key=..., &access_token=..., &token=...)
   {
     pattern: /[?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd)=[^&#\s"']+/i,

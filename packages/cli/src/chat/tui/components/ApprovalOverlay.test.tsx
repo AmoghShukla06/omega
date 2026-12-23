@@ -28,7 +28,7 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
@@ -1773,6 +1773,54 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
+  it("v reviews all parked file edits before the active card can be answered", async () => {
+    const nextEdit: TuiApprovalRequest = {
+      ...smallEdit,
+      id: "next",
+      command: "edit src/next.ts",
+      detail: ["@@ -1,1 +1,1 @@", "-const ready = false;", "+const ready = true;"].join("\n")
+    };
+    const onDecide = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={smallEdit}
+        pendingRequests={[smallEdit, nextEdit]}
+        onDecide={onDecide}
+        columns={120}
+        rows={40}
+      />
+    );
+    await sleep(ARMED_AFTER_MS);
+    stdin.write("v");
+    await vi.waitFor(() => {
+      const frame = readable(lastFrame() ?? "");
+      expect(frame).toContain("Review all pending file changes");
+      expect(frame).toContain("edit src/next.ts");
+      expect(frame).toContain("+const ready = true;");
+    }, { timeout: 5_000 });
+    expect(onDecide).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("the review of all parked file edits writes hidden characters out as codes, as each card does", async () => {
+    const nextEdit: TuiApprovalRequest = {
+      ...smallEdit,
+      id: "next",
+      command: "edit src/ne\u200bxt.ts",
+      detail: ["@@ -1,1 +1,1 @@", "-const ready = false;", "+const re\u2060ady = true;"].join("\n")
+    };
+    const { lastFrame, stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} pendingRequests={[smallEdit, nextEdit]} onDecide={() => {}} columns={120} rows={40} />
+    );
+    await sleep(ARMED_AFTER_MS);
+    stdin.write("v");
+    await vi.waitFor(() => {
+      const frame = readable(lastFrame() ?? "");
+      expect(frame).toContain("edit src/ne\\u200bxt.ts");
+      expect(frame).toContain("+const re\\u2060ady = true;");
+    }, { timeout: 5_000 });
+  }, 30_000);
+
   it("the full-view pager counts the remote execution target in its row budget", async () => {
     const request = { ...bigWrite, executionTarget: "https://workspace.example" };
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={80} rows={24} />);
@@ -1914,6 +1962,22 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={40} rows={12} />);
     await sleep(ARMED_AFTER_MS);
     expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+  }, 30_000);
+
+  it.each([[16, true], [20, false]])("says near the top that the window is too small to approve, only when it is: 80x%i", async (rows, tooSmall) => {
+    const onDecide = vi.fn();
+    const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
+    await sleep(ARMED_AFTER_MS);
+    // A terminal of this height never shows the last rows of a card that is taller, the choices among them.
+    const top = (): string => readable((lastFrame() ?? "").split("\n").slice(0, 4).join("\n"));
+    expect(top().includes(APPROVAL_WINDOW_TOO_SMALL)).toBe(tooSmall);
+    stdin.write("1");
+    // The refusal gives the same reason again, below; to read the hidden lines first would not help here.
+    const count = (text: string): number => readable(lastFrame() ?? "").split(text).length - 1;
+    await vi.waitFor(() => expect([count(APPROVAL_WINDOW_TOO_SMALL), count("review hidden lines first")]).toEqual(tooSmall ? [2, 0] : [0, 1]), { timeout: 5_000 });
+    expect(onDecide).not.toHaveBeenCalled();
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);

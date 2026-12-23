@@ -51,7 +51,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "confined_file_delete":
       return "deletes files (rm / find -delete) — asked every time: the shell is kernel-confined to the workspace and .git is write-protected, so committed work can be restored, but untracked or uncommitted files it deletes cannot";
     case "unresolvable_path_shape":
-      return "a path here is settled only when the shell runs the line (a variable the guard cannot follow, a ${…} it cannot evaluate, a quoted pattern under a protected path), so the protected-path check cannot see it in advance";
+      return "a path here is settled only when the shell runs the line (a variable the guard cannot follow, a ${…} it cannot evaluate, a quoted pattern under a protected path) or it names a protected path without showing what is in it, so the protected-path check cannot see it in advance";
     case "writes_workspace_file":
       return "this command line writes a file, so it is asked the way a file edit is";
     case "file_edit":

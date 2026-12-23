@@ -167,13 +167,21 @@ describe("createSlackChannelHandler", () => {
       body: { channel: "C-fixture", text: "Hello, Ada", thread_ts: "1700000000.001" } });
   });
 
-  it("requires a mention in channels by default but never in DMs", async () => {
+  it("answers every allowed message by default, in channels and DMs", async () => {
     const f = await fixture({ configExtra: { requireMention: undefined, allowDirectMessages: true } });
     expect((await f.send(eventBody("Ev-plain"))).status).toBe(200);
-    expect((await f.send(eventBody("Ev-mention", { type: "app_mention", text: "<@U-bot> Ada", ts: "1700000000.002" }))).status).toBe(200);
-    expect((await f.send(eventBody("Ev-dm", { channel: "D-fixture", channel_type: "im", text: "Ada", ts: "1700000000.003" }))).status).toBe(200);
+    expect((await f.send(eventBody("Ev-mention", { type: "app_mention", text: "<@U-bot> Grace", ts: "1700000000.002" }))).status).toBe(200);
+    expect((await f.send(eventBody("Ev-dm", { channel: "D-fixture", channel_type: "im", text: "Linus", ts: "1700000000.003" }))).status).toBe(200);
     await f.handler.settled();
-    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["Ada", "Ada"]);
+    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input).sort()).toEqual(["Ada", "Grace", "Linus"]);
+  });
+
+  it("requireMention runs only messages that mention the bot, in channels and DMs", async () => {
+    const f = await fixture({ configExtra: { requireMention: true } });
+    expect((await f.send(eventBody("Ev-plain"))).status).toBe(200);
+    expect((await f.send(eventBody("Ev-mention", { type: "app_mention", text: "<@U-bot> Grace", ts: "1700000000.002" }))).status).toBe(200);
+    await f.handler.settled();
+    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["Grace"]);
     const strictDm = await fixture({ configExtra: { requireMention: true, allowDirectMessages: true } });
     expect((await strictDm.send(eventBody("Ev-strict-dm", { channel: "D-fixture", channel_type: "im", text: "Ada" }))).status).toBe(200);
     await strictDm.handler.settled();
@@ -188,6 +196,18 @@ describe("createSlackChannelHandler", () => {
     await f.send(eventBody("Ev-noise", { text: "unmentioned channel message", ts: "1700000000.003" }));
     await f.handler.settled();
     expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["start", "follow up"]);
+  });
+
+  it("threadMentionOnly alone requires a mention in channels but not in DMs", async () => {
+    const f = await fixture({ configExtra: { requireMention: undefined, threadMentionOnly: true, allowDirectMessages: true } });
+    await f.send(eventBody("Ev-noise", { text: "unmentioned channel message", ts: "1700000000.003" }));
+    await f.send(eventBody("Ev-start", { type: "app_mention", text: "<@U-bot> start", ts: "1700000000.001" }));
+    await f.handler.settled();
+    await f.send(eventBody("Ev-follow-up", { text: "follow up", ts: "1700000000.002", thread_ts: "1700000000.001" }));
+    await f.handler.settled();
+    await f.send(eventBody("Ev-dm", { channel: "D-fixture", channel_type: "im", text: "direct", ts: "1700000000.004" }));
+    await f.handler.settled();
+    expect(f.up.calls.filter(call => call.method === "startRun").map(call => call.request.input)).toEqual(["start", "follow up", "direct"]);
   });
 
   it("a reply whose progress record fails still sends every chunk and reports it once", async () => {

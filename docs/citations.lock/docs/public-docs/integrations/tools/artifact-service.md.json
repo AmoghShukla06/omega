@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/artifact-service.md": {
-      "packages/core/src/artifact-service.ts:126-132": [{ "text": "constructor(private readonly store: ArtifactServiceStore, options: ArtifactServiceOptions = {}) {", "sha": "eefd3f3139bd" }],
-      "packages/core/src/artifact-service.ts:13-88": [{ "text": "", "sha": "3bbf93aa3db1" }],
-      "packages/core/src/artifact-service.ts:135-153": [{ "text": "async save(scope: ArtifactScope, filename: string, content: ArtifactContent, options: ArtifactSaveOptions = {}): Promise<number> {", "sha": "dd7a50711e07" }],
-      "packages/core/src/artifact-service.ts:156-169": [{ "text": "async load(scope: ArtifactScope, filename: string, version?: number): Promise<LoadedArtifact | undefined> {", "sha": "8c8502f5e185" }],
-      "packages/core/src/artifact-service.ts:189-196": [{ "text": "async delete(scope: ArtifactScope, filename: string): Promise<void> {", "sha": "3e930fafcdb1" }],
-      "packages/core/src/artifact-service.ts:532-561": [{ "text": "function inlineContent(content: ArtifactContent, options: ArtifactSaveOptions): { bytes: Uint8Array; mimeType: string } {", "sha": "cbcfcd3f5c28" }]
+      "packages/core/src/artifact-service.ts:127-133": [{ "text": "constructor(private readonly store: ArtifactServiceStore, options: ArtifactServiceOptions = {}) {", "sha": "eefd3f3139bd" }],
+      "packages/core/src/artifact-service.ts:136-154": [{ "text": "async save(scope: ArtifactScope, filename: string, content: ArtifactContent, options: ArtifactSaveOptions = {}): Promise<number> {", "sha": "dd7a50711e07" }],
+      "packages/core/src/artifact-service.ts:14-89": [{ "text": "", "sha": "3bbf93aa3db1" }],
+      "packages/core/src/artifact-service.ts:157-170": [{ "text": "async load(scope: ArtifactScope, filename: string, version?: number): Promise<LoadedArtifact | undefined> {", "sha": "8c8502f5e185" }],
+      "packages/core/src/artifact-service.ts:190-197": [{ "text": "async delete(scope: ArtifactScope, filename: string): Promise<void> {", "sha": "3e930fafcdb1" }],
+      "packages/core/src/artifact-service.ts:533-562": [{ "text": "function inlineContent(content: ArtifactContent, options: ArtifactSaveOptions): { bytes: Uint8Array; mimeType: string } {", "sha": "cbcfcd3f5c28" }]
     }
   }
 }

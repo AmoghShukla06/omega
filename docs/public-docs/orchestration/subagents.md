@@ -124,7 +124,7 @@ Two caps limit a run's subagents, and both are on by default. `maxDepth` (defaul
 
 <details><summary>Source</summary>
 
-The limit of a run (`packages/core/src/subagents.ts:1047-1065`) and of a session (`packages/core/src/subagents.ts:791-793`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1266-1292`).
+The limit of a run (`packages/core/src/subagents.ts:991-1009`) and of a session (`packages/core/src/subagents.ts:735-737`); `createShellSubagentProfile` (`packages/core/src/subagents.ts:1210-1236`).
 
 </details>
 
@@ -199,7 +199,7 @@ A status change, such as `succeeded` to `cancelled`, is a `critical` change: it 
 
 <details><summary>Source</summary>
 
-The status mapping (`packages/core/src/subagents.ts:1133-1140`); `SubagentSupervisor` (`packages/core/src/subagents.ts:697-854`); the comparison and its timing default (`packages/core/src/subagents.ts:1810-2025`).
+The status mapping (`packages/core/src/subagents.ts:1077-1084`); `SubagentSupervisor` (`packages/core/src/subagents.ts:642-798`); the comparison and its timing default (`packages/core/src/subagents.ts:1754-1969`).
 
 </details>
 
@@ -213,7 +213,7 @@ The CLI paths on this page (`subagent run`, `delegated-work run`, `adapter-run`,
 
 <details><summary>Source</summary>
 
-The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:68-74`, `packages/cli/src/delegated-work-run-command.ts:429-431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335-337` and `packages/cli/src/delegated-work-adapter-command.ts:171-173`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
+The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:69-75`, `packages/cli/src/delegated-work-run-command.ts:430-432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335-337` and `packages/cli/src/delegated-work-adapter-command.ts:172-174`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
 
 </details>
 
@@ -275,7 +275,7 @@ The model asked for two spawns: one through the reviewer profile, and one with a
 
 <details><summary>Source</summary>
 
-The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1170-1241`); how a call becomes a profile (`packages/core/src/subagents.ts:2512-2549`).
+The tool, its annotations and its default approval policy (`packages/core/src/subagents.ts:1114-1185`); how a call becomes a profile (`packages/core/src/subagents.ts:2456-2493`).
 
 </details>
 
@@ -308,7 +308,7 @@ From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemory
 
 <details><summary>Source</summary>
 
-The default store (`packages/cli/src/agent-mailbox-command.ts:423`), the lease (`packages/core/src/agent-mailbox.ts:1025`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
+The default store (`packages/cli/src/agent-mailbox-command.ts:424`), the lease (`packages/core/src/agent-mailbox.ts:1025`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:245-251`).
 
 </details>
 

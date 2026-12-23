@@ -576,7 +576,7 @@ function proposerRequest(options: GenerateOptimizationCandidatesOptions, prompt:
 /** The last `improved_instructions` element of the reply, trimmed; undefined when there is none or it is empty. */
 function improvedInstructions(response: ModelResponse): string | undefined {
   const text = textOf(response.content);
-  const matches = [...text.matchAll(/<improved_instructions>([\s\S]*?)<\/improved_instructions>/g)];
+  const matches = [...text.slice(0, text.lastIndexOf("</improved_instructions>") + 24).matchAll(/<improved_instructions>([\s\S]*?)<\/improved_instructions>/g)];
   const body = matches[matches.length - 1]?.[1]?.trim();
   return body === undefined || body.length === 0 ? undefined : body;
 }

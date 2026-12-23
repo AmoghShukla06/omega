@@ -7,6 +7,30 @@ import { defaultTuiTheme } from "./tui/theme.js";
 import type { TuiApprovalRequest } from "./tui/types.js";
 
 const pause = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+/** Long enough for a busy machine; each wait ends as soon as the screen shows what it waits for. */
+const WAIT = { timeout: 20_000, interval: 5 } as const;
+const REFUSED = "review hidden lines first";
+type View = ReturnType<typeof render>;
+
+const shows = (view: View, text: string): Promise<void> =>
+  vi.waitFor(() => expect(view.lastFrame()).toContain(text), WAIT);
+/** The first line of the full view's page, or 0 while the choice is shown. */
+const firstLine = (view: View): number =>
+  Number(/ · lines (\d+)–/u.exec(view.lastFrame() ?? "")?.[1] ?? 0);
+
+/** Opens the full view, pages with Space until the last line is on screen, and goes back to the choice. */
+async function pageToEnd(view: View, lastMarker: string): Promise<void> {
+  view.stdin.write("v");
+  await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
+  for (let step = 0; step < 40 && !(view.lastFrame() ?? "").includes(lastMarker); step += 1) {
+    const from = firstLine(view);
+    view.stdin.write(" ");
+    await vi.waitFor(() => expect(firstLine(view)).toBeGreaterThan(from), WAIT);
+  }
+  expect(view.lastFrame()).toContain(lastMarker);
+  view.stdin.write("q");
+  await vi.waitFor(() => expect(firstLine(view)).toBe(0), WAIT);
+}
 
 function makeWriteCard(
   lines: number,
@@ -86,23 +110,12 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           if (!initiallyVisible) {
             // Early approval must be refused while hidden lines remain.
             view.stdin.write(key);
-            await pause();
+            await shows(view, REFUSED);
             expect(onDecide).not.toHaveBeenCalled();
-            // Open full viewer (`v`), page to end with Space until last line is visible, close (`q`), then approve.
-            view.stdin.write("v");
-            await pause();
-            let sawLast = (view.lastFrame() ?? "").includes(lastMarker);
-            for (let step = 0; step < 40 && !sawLast; step += 1) {
-              view.stdin.write(" ");
-              await pause(10);
-              sawLast = (view.lastFrame() ?? "").includes(lastMarker);
-            }
-            expect(sawLast).toBe(true);
-            view.stdin.write("q");
-            await pause();
+            await pageToEnd(view, lastMarker);
           }
           view.stdin.write(key);
-          await pause();
+          await vi.waitFor(() => expect(onDecide).toHaveBeenCalled(), WAIT);
           expect(onDecide).toHaveBeenCalledWith(expectedDecision);
         } finally {
           view.unmount();
@@ -132,26 +145,64 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       await pause();
       nowSpy.mockReturnValue(t0 + 2_000);
       view.stdin.write("1");
-      await pause();
+      await shows(view, REFUSED);
       expect(onDecide).not.toHaveBeenCalled();
 
-      view.stdin.write("v");
-      await pause();
-      let sawLast = (view.lastFrame() ?? "").includes("VALUE_100");
-      for (let step = 0; step < 40 && !sawLast; step += 1) {
-        view.stdin.write(" ");
-        await pause(10);
-        sawLast = (view.lastFrame() ?? "").includes("VALUE_100");
-      }
-      expect(sawLast).toBe(true);
-      view.stdin.write("q");
-      await pause();
+      await pageToEnd(view, "VALUE_100");
       view.stdin.write("1");
-      await pause();
+      await vi.waitFor(() => expect(onDecide).toHaveBeenCalled(), WAIT);
       expect(onDecide).toHaveBeenCalledWith("once");
     } finally {
       view.unmount();
       nowSpy.mockRestore();
     }
   }, 30_000);
+
+  it("skips no page of the full view when keys come faster than it is drawn", async () => {
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const onDecide = vi.fn();
+    const view = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={makeWriteCard(200)}
+        columns={120}
+        rows={40}
+        onDecide={onDecide}
+      />,
+    );
+    /** Every line of the change that was on screen. */
+    const seen = new Set<string>();
+    const look = () => {
+      for (const [line] of (view.lastFrame() ?? "").matchAll(/VALUE_\d{3}/gu)) seen.add(line);
+    };
+    try {
+      await pause();
+      nowSpy.mockReturnValue(1_700_000_002_000);
+      view.stdin.write("v");
+      view.stdin.write(" "); // before the first page is drawn
+      await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
+      look();
+      const pages = [firstLine(view)];
+      while (!seen.has("VALUE_200") && pages.length < 40) {
+        view.stdin.write(" ");
+        view.stdin.write(" ");
+        await vi.waitFor(() => expect(firstLine(view)).toBeGreaterThan(pages.at(-1)!), WAIT);
+        look();
+        pages.push(firstLine(view));
+      }
+      expect(seen.size).toBe(200);
+      // Three arrow keys in one go, as one turn of a mouse wheel sends them, still move three lines.
+      view.stdin.write("\u001b[A");
+      view.stdin.write("\u001b[A");
+      view.stdin.write("\u001b[A");
+      await vi.waitFor(() => expect(firstLine(view)).toBe(pages.at(-1)! - 3), WAIT);
+      view.stdin.write("q");
+      await vi.waitFor(() => expect(firstLine(view)).toBe(0), WAIT);
+      view.stdin.write("1");
+      await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"), WAIT);
+    } finally {
+      view.unmount();
+      nowSpy.mockRestore();
+    }
+  }, 60_000);
 });

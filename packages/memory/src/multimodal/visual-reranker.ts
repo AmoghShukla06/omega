@@ -197,7 +197,7 @@ function parseListwiseScoreJson(
   candidates: readonly VisualRerankCandidate[]
 ): VisualRerankScore[] {
   const trimmed = rawText.trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const fenced = /```(?:json)?\s*(?!\s)([\s\S]*?)```/i.exec(trimmed);
   const body = fenced?.[1]?.trim() ?? trimmed;
 
   let parsed: unknown;

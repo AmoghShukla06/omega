@@ -252,7 +252,7 @@ Studio records a run's subagent events and shows them as a tree grouped by paren
 Source:
 
 - `packages/studio-protocol/src/subagents.ts:121-161`
-- `packages/core/src/subagents.ts:2891-2908`
+- `packages/core/src/subagents.ts:2835-2852`
 - `packages/studio-ui/src/subagents/subagents-menu.ts:31-33`
 - `packages/studio-ui/src/subagents/subagent-keys.ts:5-5`
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1490`
+- `packages/cli/src/cli-main.ts:1491`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:595-612`
-- `packages/core/src/sandbox.ts:760-770`
+- `packages/core/src/sandbox.ts:596-613`
+- `packages/core/src/sandbox.ts:763-773`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6998-7072`
+- `packages/core/src/sandbox.ts:7021-7095`
 
 </details>
 

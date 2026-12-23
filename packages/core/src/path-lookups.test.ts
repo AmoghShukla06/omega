@@ -191,14 +191,14 @@ describe("the guard reads each path once for a command", () => {
           mode: "docker",
           root,
           dockerExecutable: noDocker(),
-          antiLeak: { forbiddenPaths },
+          antiLeak: { forbiddenPaths, forbiddenNames: [".env"] },
         })
       : new LocalSandbox({
           mode: "local",
           root,
           inheritEnv: false,
           env: { HOME: root },
-          antiLeak: { forbiddenPaths },
+          antiLeak: { forbiddenPaths, forbiddenNames: [".env"] },
         });
   const inspect = async (
     kind: "local" | "docker",
@@ -215,6 +215,7 @@ describe("the guard reads each path once for a command", () => {
   const into = deep.map((name) => `cd ${name}`).join(" && ");
   const rounds = Array.from({ length: 20 }, () => "cd src && npm test && cd ..").join(" && ");
   const files = `cd src && rm -f ${Array.from({ length: 400 }, (_, k) => `old/file${k}.ts`).join(" ")}`;
+  const behindSeparators = `cd src && tool ${Array.from({ length: 400 }, (_, k) => `x@old/file${k}.ts:1,'old/part${k}'`).join(" ")}`;
   const inline = `cd d0 && cd d1 && cd d2 && python3 -c "${"ratio = 1/2 # see a/b/c\n".repeat(330)}"`; // 8 KB
   const unchecked =
     /unknown, because the line names more paths or directories than can be checked/u;
@@ -238,6 +239,8 @@ describe("the guard reads each path once for a command", () => {
     ["docker", "twenty visits to one directory", rounds, 300, undefined],
     ["local", "four hundred file names", files, 300, undefined],
     ["docker", "four hundred file names", files, 300, undefined],
+    ["local", "four hundred names behind separators", behindSeparators, 300, undefined],
+    ["docker", "four hundred names behind separators", behindSeparators, 300, undefined],
     ["local", "an inline script of 8,000 characters", inline, 300, undefined],
     ["docker", "an inline script of 8,000 characters", inline, 300, undefined],
   ] as const)("%s, %s", async (kind, _name, line, most, refusal) => {
@@ -380,6 +383,22 @@ describe("the guard reads each path once for a command", () => {
       );
       expect(reads.afterRead).toBeUndefined(); // the link was made while the line was being checked
       expect(refusal).toMatch(/protected path: keys/u);
+    },
+  );
+
+  it.each(["local", "docker"] as const)(
+    "%s, a folder that appears during the check: a protected name in it is refused",
+    async (kind) => {
+      const name = `folder-${kind}`;
+      const folder = path.join(root, name);
+      const then = () => mkdir(folder).then(() => undefined);
+      reads.afterRead = { call: "realpath", at: folder, then };
+      const { refusal } = await sandboxOf(kind, []).inspectCommand({
+        command: "bash",
+        args: ["-lc", `cat ${name}/a ${name}/.env`],
+      });
+      expect(reads.afterRead).toBeUndefined();
+      expect(refusal).toMatch(new RegExp(`protected path: ${name}/\\.env`, "u"));
     },
   );
 

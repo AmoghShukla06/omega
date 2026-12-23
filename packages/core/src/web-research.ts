@@ -462,7 +462,7 @@ export function createYouSearchPort(options: {
 // ---------------------------------------------------------------------------
 
 /** Elements whose CONTENT is never page text. Dropped whole, not just tag-stripped. */
-const NON_TEXT_ELEMENTS = /<(script|style|noscript|template|svg)\b[^>]*>[\s\S]*?<\/\1>/gi;
+const NON_TEXT_ELEMENTS = ["script", "style", "noscript", "template", "svg"];
 /**
  * Named entities that actually show up in extracted prose. `deg` earns its place on its own: a
  * weather page writes "72&deg;F", so leaving it encoded turns the ONE number the agent came for
@@ -478,8 +478,8 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
 
 /** Title from <title>, else the first <h1>, else the URL's host. */
 function extractTitle(html: string, url: string): string {
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]
-    ?? /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1];
+  const title = firstElementContent(html, "title")
+    ?? firstElementContent(html, "h1");
   if (title !== undefined) {
     const clean = htmlToText(title);
     if (clean.length > 0) { return clean; }
@@ -499,12 +499,12 @@ function codePointEntity(value: number): string {
  * boundaries become newlines so headings and list items do not run together into one sentence.
  */
 export function htmlToText(html: string): string {
-  return html
-    .replace(NON_TEXT_ELEMENTS, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
+  // Each step reads the page once, whatever it holds (`linear-text.ts`). `<>` stays: it is not a tag.
+  const content = replaceElements(html, NON_TEXT_ELEMENTS, " ");
+  const lines = replaceSpans(content, "<!--", "-->", " ")
     .replace(/<\/(p|div|section|article|li|tr|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<(br|hr)\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<(br|hr)\s*\/?>/gi, "\n");
+  return replaceTags(lines, " ", true)
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, name: string) => {
       const key = name.toLowerCase();
       if (HTML_ENTITIES[key] !== undefined) { return HTML_ENTITIES[key]; }
@@ -515,7 +515,7 @@ export function htmlToText(html: string): string {
       return whole;
     })
     .replace(/[ \t ]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
+    .replace(/\s+/g, (space) => (space.includes("\n") ? "\n" : space))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -650,7 +650,7 @@ export function createHttpWebFetchPort(options: {
     id: "http-fetch",
     async fetchPage(url, opts) {
       const maxChars = Math.max(200, Math.min(200_000, opts?.maxChars ?? 8000));
-      const requestSignal = webRequestSignal(options.timeoutMs).signal;
+      const requestSignal = webFetchPoolSignal(options, webRequestSignal(options.timeoutMs).signal);
       let responseUrl = url;
       let res: FetchLikeResponse;
       if (options.fetchImpl !== undefined) {
@@ -970,7 +970,7 @@ async function performNativeWebRequest(input: NativeWebFetchRequestInput): Promi
       method: "GET",
       headers: input.headers,
       signal: input.signal,
-      agent: false,
+      agent: webFetchAgent(input),
       ...(input.url.protocol === "https:" && input.servername !== undefined
         ? { servername: input.servername }
         : {})
@@ -991,7 +991,7 @@ async function performNativeWebRequest(input: NativeWebFetchRequestInput): Promi
         async text() { throw new Error("Native web responses must be consumed through their bounded byte stream."); }
       });
     });
-    req.once("error", reject);
+    watchWebFetchRequest(req, input, resolve, reject);
     req.end();
   });
 }
@@ -1758,6 +1758,7 @@ export function isSuccessfulForage(result: unknown): result is { ok: true } {
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
+import { firstElementContent, replaceElements, replaceSpans, replaceTags } from "./linear-text.js";
 
 /** The attributes of each tag that `open` finds: from its name to the next `>`. Each part of the page is read once. */
 function* webFetchTagAttributes(html: string, open: RegExp): Generator<{ readonly start: number; readonly text: string }> {
@@ -1789,5 +1790,89 @@ function hasAppShellElement(html: string): boolean {
     }
   }
   return false;
+}
+
+// Connection reuse for the native page reader. Declared last so the lines above keep their numbers (docs cite them).
+//
+// Why a pool is safe here, while requests-toolkit.ts keeps `agent: false`: that toolkit connects by URL hostname
+// through its own lookup, so a pooled socket there could reach an address the call never checked. This reader
+// connects to `input.address`, the numeric address this hop has just resolved and validated, and Node's agent keys
+// each pooled socket by that address, the port, the family and, for HTTPS, the TLS servername. A reused socket is
+// therefore always one already connected to a validated address and verified for the same TLS name. Keep the
+// request host the validated numeric address: connecting by hostname with a custom lookup would make this unsafe.
+//
+// Each createHttpWebFetchPort call owns its own pool (found through the request signal), so two ports never share
+// a socket. TLS session resumption stays off (maxCachedSessions: 0), as it was with a fresh agent per request.
+// Idle sockets close after 5 s and are unref'd, so a one-shot process still exits promptly.
+import { Agent as HttpAgent, type ClientRequest } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
+
+const WEB_FETCH_AGENT_OPTIONS = {
+  keepAlive: true,
+  keepAliveMsecs: 1_000,
+  maxFreeSockets: 8,
+  timeout: 5_000,
+  scheduling: "lifo"
+} as const;
+
+interface WebFetchConnectionPool {
+  readonly http: HttpAgent;
+  readonly https: HttpsAgent;
+}
+
+const webFetchPortPools = new WeakMap<object, WebFetchConnectionPool>();
+const webFetchSignalPools = new WeakMap<AbortSignal, WebFetchConnectionPool>();
+/** Request inputs that must use a fresh, unpooled socket: the single reconnect after a stale pooled socket. */
+const webFetchFreshInputs = new WeakSet<NativeWebFetchRequestInput>();
+
+/** Ties one fetchPage call's request signal to its port's connection pool and returns the signal unchanged. */
+function webFetchPoolSignal(portOptions: object, signal: AbortSignal): AbortSignal {
+  let pool = webFetchPortPools.get(portOptions);
+  if (pool === undefined) {
+    pool = {
+      http: new HttpAgent(WEB_FETCH_AGENT_OPTIONS),
+      https: new HttpsAgent({ ...WEB_FETCH_AGENT_OPTIONS, maxCachedSessions: 0 })
+    };
+    webFetchPortPools.set(portOptions, pool);
+  }
+  webFetchSignalPools.set(signal, pool);
+  return signal;
+}
+
+/** The port's pooled agent for this request, or `false` (a fresh socket per request) when it has no pool or is the reconnect. */
+function webFetchAgent(input: NativeWebFetchRequestInput): HttpAgent | false {
+  if (webFetchFreshInputs.has(input)) return false;
+  const pool = webFetchSignalPools.get(input.signal);
+  if (pool === undefined) return false;
+  return input.url.protocol === "https:" ? pool.https : pool.http;
+}
+
+/**
+ * Settles a native request's errors. A server can close an idle pooled socket just as a request is written to it.
+ * That request is reconnected once, on a fresh unpooled socket, and only when the socket was a reused one, no
+ * response has arrived, the deadline has not fired and the error is a reset. A reset after the response started,
+ * or on the fresh socket, rejects as before, so the request is never sent a third time.
+ */
+function watchWebFetchRequest(
+  req: ClientRequest,
+  input: NativeWebFetchRequestInput,
+  resolve: (response: FetchLikeResponse) => void,
+  reject: (reason: unknown) => void
+): void {
+  let responded = false;
+  req.once("response", () => {
+    responded = true;
+  });
+  req.once("error", (error: NodeJS.ErrnoException) => {
+    const code = error?.code;
+    const staleSocket = code === "ECONNRESET" || code === "EPIPE";
+    if (!responded && staleSocket && req.reusedSocket && !input.signal.aborted && !webFetchFreshInputs.has(input)) {
+      const fresh: NativeWebFetchRequestInput = { ...input };
+      webFetchFreshInputs.add(fresh);
+      performNativeWebRequest(fresh).then(resolve, reject);
+      return;
+    }
+    reject(error);
+  });
 }
 import { sameHostFetch } from "./same-host-fetch.js";

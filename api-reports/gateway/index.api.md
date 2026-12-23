@@ -864,10 +864,31 @@ export interface TelegramPollerOptions {
     readonly errorBackoffMs?: number;
     readonly fetch?: typeof fetch;
     readonly onDispatchError?: (event: MessageEvent_2, error: unknown) => void;
+    readonly onStatus?: (status: TelegramPollerStatus) => void;
     readonly runner: GatewayRunner;
     readonly sleep?: (ms: number) => Promise<void>;
+    readonly startupRetries?: number;
+    readonly statusIntervalMs?: number;
     readonly timeoutSec?: number;
 }
+
+// @public
+export type TelegramPollerStatus = {
+    readonly state: "connecting";
+    readonly attempt: number;
+} | {
+    readonly state: "connected";
+} | {
+    readonly state: "reconnecting";
+    readonly phase: "startup" | "poll";
+    readonly error: string;
+    readonly retryInMs: number;
+    readonly retryAt: number;
+    readonly failures: number;
+} | {
+    readonly state: "failed";
+    readonly error: string;
+};
 
 // @public
 interface TelegramPollOnceDeps {

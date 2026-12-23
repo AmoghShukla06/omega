@@ -273,7 +273,8 @@ function fastTierPayload(input: OperatorControlSlashCommandInput, route: ChatEff
 /** The level actually sent: fitted to the route's model when known, else the session's effective effort. */
 function effectiveEffortFor(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined): string {
   if (route === undefined) return effectiveChatEffort(input.state);
-  return resolveChatEffort(input.state, chatModelEffortProfile(route)).level ?? "none";
+  const resolved = resolveChatEffort(input.state, chatModelEffortProfile(route));
+  return resolved.level ?? (resolved.requested === "off" ? "off" : "none");
 }
 
 function runEffortCommand(input: OperatorControlSlashCommandInput, line: string): void {

@@ -152,7 +152,7 @@ export function splitMarkdownByHeaders(text: string, options: MarkdownHeaderOpti
     else docs.push({ pageContent, metadata });
   };
   for (const line of text.split(/\r?\n/u)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    const marker = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/u.exec(line);
     if (fence) {
       buffer.push(line);
       if (marker && marker[1]![0] === fence && marker[1]!.length >= fenceLength && !marker[2]!.trim()) fence = "";
@@ -164,7 +164,7 @@ export function splitMarkdownByHeaders(text: string, options: MarkdownHeaderOpti
       flush();
       const level = match[1]!.length;
       for (const depth of active.keys()) if (depth >= level) active.delete(depth);
-      active.set(level, [mapping.get(match[1]!)!, (match[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/u, "").trim()]);
+      active.set(level, [mapping.get(match[1]!)!, (match[2] ?? "").replace(/(?:^|(?<![ \t])[ \t]+)#+[ \t]*$/u, "").trim()]);
       if (!strip) buffer.push(line);
     } else buffer.push(line);
   }

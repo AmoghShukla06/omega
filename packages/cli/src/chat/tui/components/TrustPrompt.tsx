@@ -1,5 +1,5 @@
 import { Box, Text, measureElement, useInput, useStdout, type DOMElement } from "ink";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText } from "../../terminal-text-sanitizer.js";
 import { wrapWords } from "./approval-card-text.js";
@@ -266,6 +266,10 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
    */
   const selRef = useRef(sel);
   const decisionPending = useRef(false);
+  /** The card does not show the folder with the question ({@link TRUST_REFUSED_SMALL}). True until the first layout is measured. */
+  const refusedRef = useRef(rows !== undefined);
+  /** The window's size in which a row that was added (Remember, the preview) took trust back: until the next key the card says why. */
+  const [takenBack, setTakenBack] = useState<string | undefined>(undefined);
   /**
    * T4 — has the user typed at this card since it opened or since their last navigation key? Enter cannot decide
    * while this is set. A REF, deliberately: React state is a commit behind.
@@ -284,7 +288,6 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** Between a paste's start and end markers, where no key is a shortcut. */
   const pastingRef = useRef(false);
   const [locked, setLocked] = useState(false);
-  const shownMs = useShownMs("trust", now);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
   /** The `p` keys that just drove the preview: kept text if a sentence follows them ({@link PREVIEW_KEY_PROSE_MS}). */
@@ -307,6 +310,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     if (decisionPending.current) {
       return;
     }
+    setTakenBack(undefined);
     // A chord is never text and never a choice.
     // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
     // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
@@ -336,6 +340,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
+      if (action.decision === "trusted" && (!shownInThisSize() || refusedRef.current)) return; // the card says why, or is being drawn again
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
@@ -365,6 +370,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), TRUST_OPTIONS.length - 1);
+      if (TRUST_OPTIONS[next] === "trusted" && refusedRef.current) return;
       selRef.current = next;
       setSel(next);
       if (rememberUnsureRef.current && TRUST_OPTIONS[next] === "trusted") {
@@ -412,63 +418,109 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     ? `Enter · ↑↓ · p preview${locked ? "" : " · space"}`
     : `Enter confirm · ↑↓ move · p preview${locked ? "" : " · space remember"}`;
   const choiceHint = `${trustKeysLine(selected, compact)} · p preview${locked ? "" : " · space remember"}`;
-  const hint = typedHint
-    ? (compact
-      ? `↑↓ unlocks Enter · ${escWord}`
-      : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
-    : trustHintLine(choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
-
   const risk = compact
     ? "Files here can steer the model."
     : "Omega can read, edit and run files here. Only trust folders you know.";
 
   // The parts that can be shortened share the rows that the rest of the card, and what is drawn around it, leave free.
   // The list comes first: a provider that is not on the screen is not approved. A path of any length has a fixed limit.
+  const across = inner ?? Infinity;
   const listLines = (most?: number): string[] => short || inventory === undefined ? [] : trustCardInventoryLines(inventory, width, compact, most);
-  const previewLines = short || preview === undefined ? [] : preview.flatMap((line) => shown(`  ${line}`).split("\n"));
+  const previewLines = short || preview === undefined ? [] : preview.flatMap((line) => wrapOutside(cardText(`  ${line}`, undefined), across).split("\n"));
   const rowsOf = (text: string | undefined): number => text === undefined || text === "" ? 0 : shown(text).split("\n").length;
   const nowText = current !== undefined && !short ? `now ${current}` : "";
-  const reason = short ? escalation.reason ?? escalation.scopeNote : escalation.escalated && escalation.reason !== undefined ? `▲ ${escalation.reason}` : "";
+  const reasonText = short ? escalation.reason ?? escalation.scopeNote : escalation.escalated && escalation.reason !== undefined ? cardName(`▲ ${escalation.reason}`) : "";
   const warning = hidden ? APPROVAL_HIDDEN_TEXT_WARNING : "";
   const [above, setAbove] = useState(0);
   const room = useRowsLeft(rows === undefined ? undefined : rows - above);
+  // Kept between draws: the path is cut again only for another width or another number of rows.
+  const path = useMemo(() => pathRowsOf(ceremony.directory, across), [ceremony.directory, across]);
+  const allPathRows = Math.min(path.all, TRUST_PATH_ROWS);
   const shareWith = (noticeRows: number) => shareRows(room.left, [
     [noticeRows, noticeRows],
+    [0, rowsOf(notice)],
     [2, listLines(maxInventoryRows).length],
-    [1, Math.min(rowsOf(ceremony.directory), TRUST_PATH_ROWS)],
+    [1, allPathRows],
     [1, 1],
     [1, rowsOf(risk)],
-    [1, rowsOf(reason)],
+    [1, short || reasonText === "" ? 0 : outsideRows(reasonText, across)],
     [1, rowsOf(nowText)],
     [1, rowsOf(warning)],
     [2, previewLines.length]
   ]);
+  const shortWith = (small: boolean, forTrust = true) => shortCardRows(room.left, { small, forTrust, notice: notice !== undefined, wider: escalation.reason !== undefined, path: allPathRows, risk: rowsOf(risk), warning: rowsOf(warning), remember });
   const approvable = (share: ReturnType<typeof shareRows>): readonly ProjectProviderEntry[] =>
-    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[1]);
+    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[2]);
   const wanted = inventory?.providers?.length ?? 0;
   const roomy = shareWith(0);
   const tooSmall = approvable(roomy).length < wanted;
-  const share = tooSmall ? shareWith(1) : roomy;
+  /** The rows of the path, and whether a part that must be on the screen for a yes has no row. */
+  const pathWith = (small: boolean): { readonly rows: number; readonly short: boolean } => {
+    if (short) { const { path: most, short: none } = shortWith(small); return { rows: most, short: none }; }
+    const wide = shareWith(small ? 1 : 0);
+    return { rows: wide.rows[3]!, short: wide.short };
+  };
+  const holds = (small: boolean): boolean => { const most = pathWith(small); return !most.short && path.within(most.rows) !== undefined; };
+  const size = `${columns}x${rows}`;
+  const small = tooSmall || takenBack === size || !holds(false);
+  const share = small ? shareWith(1) : roomy;
   const drawnProviders = approvable(share);
-  const [, listRows = 2, pathRows = 1, , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
+  const [, noticeRows = 1, listRows = 2, , , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
+  const reason = short || reasonText === "" ? reasonText : textInRows(reasonText, across, reasonRows);
+  /** The title, the folder's name (both of its ends at least), the risk or the choices have no row: trust cannot be chosen. */
+  const refused = !holds(small) || reason === undefined;
+  const shortRows = shortWith(small, !refused);
+  const pathRows = short ? shortRows.path : pathWith(small).rows;
+  const folder = path.within(pathRows);
+  const hint = typedHint
+    ? (compact
+      ? `↑↓ unlocks Enter · ${escWord}`
+      : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
+    : trustHintLine(!refused && choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
+  // Consent rule 9: the clock starts again when the folder is drawn in other rows.
+  const shownMs = useShownMs(`trust ${pathRows} ${reasonRows}`, now);
   const { stdout } = useStdout();
-  /** What the last layout drew, and in which width: the only providers an answer may cover. */
-  const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined }>({ providers: [], columns: undefined });
+  /** What the last layout drew, and in which size: the only providers an answer may cover. */
+  const drawnRef = useRef<{ readonly providers: readonly ProjectProviderEntry[]; readonly columns: number | undefined; readonly rows: number | undefined }>({ providers: [], columns: stdout?.columns, rows: stdout?.rows });
+  const resizedRef = useRef(false);
+  useEffect(() => {
+    const resized = (): void => { resizedRef.current = true; };
+    stdout?.on("resize", resized);
+    return () => { stdout?.off("resize", resized); };
+  }, [stdout]);
+  /**
+   * Whether the card may be answered with trust in the window's present size: after a resize, only once the frame of
+   * the new size has been written for {@link RESIZE_PAINTED_MS}.
+   */
+  function shownInThisSize(): boolean {
+    return shownMs() >= (resizedRef.current ? RESIZE_PAINTED_MS : 0);
+  }
   useLayoutEffect(() => {
     const nextAbove = rowsAbove(room.card.current);
     const again = room.measure() || nextAbove !== above; // drawn again at once with the rows just measured
     if (nextAbove !== above) setAbove(nextAbove);
-    drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns };
+    if (stdout?.columns !== drawnRef.current.columns || stdout?.rows !== drawnRef.current.rows) resizedRef.current = true;
+    drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns, rows: stdout?.rows };
+    refusedRef.current = again || refused;
+    if (again || !refused || TRUST_OPTIONS[selRef.current] !== "trusted") return;
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+    setTakenBack(size);
+    rememberRef.current = false;
+    setRemember(false);
   });
-  /** Read at the key press: the window may have been made smaller after the card was drawn, and then no provider counts as shown. */
+  /** Read at the key press: the window may have been made smaller after the card was drawn, or be about to be drawn again, and then no provider counts as shown. */
   function providersOnScreen(): readonly ProjectProviderEntry[] {
     const windowRows = Math.min(rows ?? Infinity, stdout?.rows ?? Infinity);
     const group = room.card.current?.parentNode;
     const fits = group !== undefined && inFlowBottom(group) + rowsAbove(room.card.current) <= liveRegionRowLimit(windowRows);
-    return fits && stdout?.columns === drawnRef.current.columns ? drawnRef.current.providers : [];
+    return fits && stdout?.columns === drawnRef.current.columns && stdout?.rows === drawnRef.current.rows && shownInThisSize() ? drawnRef.current.providers : [];
   }
-  const shortRows = shortCardRows(room.left, { notice: tooSmall, path: rowsOf(ceremony.directory), risk: rowsOf(risk), warning: rowsOf(warning), remember });
-  const smallNotice = <Box ref={room.part(0)}>{tooSmall ? <Text color={theme.warn} bold>{cardLine(compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL, inner)}</Text> : null}</Box>;
+  const directory = folder ?? DOES_NOT_FIT;
+  const tooSmallText = refused || takenBack === size
+    ? [...(preview !== undefined ? [`${TRUST_REFUSED_SMALL} or close the preview`] : []), ...TRUST_REFUSED_SMALL_ROWS].find((line) => line.length <= across) ?? "Too small"
+    : compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL;
+  const smallNotice = <Box ref={room.part(0)}>{small ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
 
   if (short) {
     // The list is not drawn here, so the card says which key shows it, on a row it already has.
@@ -477,14 +529,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     return (
       <Box ref={room.card} flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Box ref={room.part(1)}>{shortRows.title > 0 ? <Text bold color={theme.warn}>{cardLine("Directory trust check", inner)}</Text> : null}</Box>
-        <Box ref={room.part(2)}><Text color={theme.text}>{pathInRows(ceremony.directory, inner, shortRows.path)}</Text></Box>
-        <Box ref={room.part(3)}>{shortRows.reason > 0 ? <Text color={theme.warn}>{cardLine(reason, inner)}</Text> : null}</Box>
+        <Box ref={room.part(2)}><Text color={theme.text}>{directory}</Text></Box>
+        <Box ref={room.part(3)}>{shortRows.reason > 0 ? <Text color={theme.warn}>{cardLine(reasonText, inner)}</Text> : null}</Box>
         <Box ref={room.part(4)}>{hidden ? <Text color={theme.warn}>{startInRows(warning, inner, shortRows.warning)}</Text> : null}</Box>
         <Box ref={room.part(5)}>{shortRows.risk > 0 ? <Text color={theme.warn}>{startInRows(risk, inner, shortRows.risk)}</Text> : null}</Box>
         <Text color={theme.muted}>{typedHint || (inner !== undefined && choicesWithPreview.length > inner) ? choices : choicesWithPreview}</Text>
         <Text color={theme.text} bold wrap="truncate-end">{`Selected: ${TRUST_LABELS[selected]}`}</Text>
         <Box ref={room.part(6)}>{shortRows.remember > 0 ? <Text color={theme.muted} wrap="truncate-end">{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text> : null}</Box>
-        {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
+        <Box ref={room.part(8)}>{notice !== undefined && shortRows.notice > 0 ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}</Box>
         {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
         {smallNotice}
         <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text> : null}</Box>
@@ -506,11 +558,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
       <Box ref={room.part(1)} flexDirection="column">
-        <Text color={theme.text}>{pathInRows(ceremony.directory, inner, pathRows)}</Text>
+        <Text color={theme.text}>{directory}</Text>
         {hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}
         {nowText !== "" ? <Text color={theme.muted}>{startInRows(nowText, inner, nowRows)}</Text> : null}
         <Text color={theme.muted}>{startInRows(risk, inner, riskRows)}</Text>
-        {reason !== "" ? <Text color={theme.warn}>{startInRows(reason, inner, reasonRows)}</Text> : null}
+        {reasonText !== "" ? <Text color={theme.warn}>{wrapOutside(reason ?? DOES_NOT_FIT, across)}</Text> : null}
         {listLines(listRows).map((line, index) => (
           <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
         ))}
@@ -531,7 +583,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
           </Box>
         </Box>
       ) : null}
-      {notice !== undefined ? <Text color={theme.warn}>{notice}</Text> : null}
+      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
       {smallNotice}
       <Text color={theme.muted}>{hint}</Text>
       {remember || locked || saved !== undefined ? <Text color={theme.warn}>{trustRememberLine({ remember, locked, saved }, compact)}</Text> : null}
@@ -596,28 +648,6 @@ function startInRows(text: string, width: number | undefined, most: number): str
   return lines.length <= most ? lines.join("\n") : [...lines.slice(0, most - 1), cardLine(lines.slice(most - 1).join(" "), width)].join("\n");
 }
 
-/**
- * The folder's path in at most `most` rows, counted after its hidden characters are written out. A longer one is cut in
- * the middle, where a mark says so: its start and its end, with the folder's own name, stay.
- */
-function pathInRows(directory: string, width: number | undefined, most: number): string {
-  const whole = cardText(directory, width);
-  if (width === undefined || whole.split("\n").length <= most) return whole;
-  const characters = Array.from(cardText(directory, undefined).replaceAll("\n", " "));
-  const cut = (kept: number): string => {
-    const start = Math.floor(kept / 3);
-    const mark = width * most >= 120 ? `… (${characters.length - kept} characters cut) …` : "…cut…";
-    return cardText(`${characters.slice(0, start).join("")} ${mark} ${characters.slice(characters.length - kept + start).join("")}`, width);
-  };
-  let [fits, tooMany] = [0, characters.length];
-  while (tooMany - fits > 1) {
-    const kept = Math.floor((fits + tooMany) / 2);
-    if (cut(kept).split("\n").length <= most) fits = kept;
-    else tooMany = kept;
-  }
-  return cut(fits);
-}
-
 /** The rows the App draws above the group that holds the card and cannot shorten (its other boxes). */
 function rowsAbove(card: DOMElement | null): number {
   const group = card?.parentNode;
@@ -626,30 +656,63 @@ function rowsAbove(card: DOMElement | null): number {
 }
 
 /**
- * The rows of the short card's parts. The folder, the title and the risk get theirs before the others. The card's own
- * keys are the first to be left out: the footer under the card names them too. Remember keeps its row while it is on.
+ * The rows of the short card's parts. `forTrust`: the title, the folder and the risk have one each, or trust is refused
+ * (`short`). Once it is refused, the title and the risk give way too. The two rows of the choices are always drawn. The card's own keys are the first to be left out: the footer under the
+ * card names them too. Remember keeps its row while it is on. A scope `wider` than the folder comes before more of the path.
  */
 function shortCardRows(
   left: number | undefined,
-  all: { readonly notice: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
+  all: { readonly small: boolean; readonly forTrust: boolean; readonly notice: boolean; readonly wider: boolean; readonly path: number; readonly risk: number; readonly warning: number; readonly remember: boolean }
 ) {
-  const [, path = 1, title = 1, risk = 1, morePath = 0, remember = 1, moreRisk = 0, reason = 1, warning = 1, keys = 1] = shareRows(left, [
-    [1, all.notice ? 1 : 0],
+  const share = shareRows(left, [
+    [1, all.small ? 1 : 0],
     [1, 1],
-    [0, 1],
-    [0, 1],
+    [all.forTrust ? 1 : 0, 1],
+    [all.forTrust ? 1 : 0, 1],
+    [0, all.notice ? 1 : 0],
+    [0, all.wider ? 1 : 0],
     [0, Math.min(all.path, 2) - 1],
     [all.remember ? 1 : 0, 1],
     [0, all.risk - 1],
-    [0, 1],
+    [0, all.wider ? 0 : 1],
     [1, all.warning],
-    [0, 1]
-  ]).rows;
-  return { path: path + morePath, title, risk: risk + moreRisk, remember, reason, warning, keys };
+    [0, 1],
+    [0, Math.max(0, all.path - 2)]
+  ]);
+  const [, path = 1, title = 1, risk = 1, notice = 1, wider = 1, morePath = 0, remember = 1, moreRisk = 0, scope = 1, warning = 1, keys = 1, restOfPath = 0] = share.rows;
+  return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, notice, reason: wider + scope, remember, warning, keys };
 }
 
+/** An outside name or path on this card: printable (`printableName`), and a space or a blank no terminal shows as one is a code too. */
+function cardName(text: string): string {
+  return printableName(drawnApprovalText(printableLine(maskForDisplay(text))));
+}
+
+/** The rows the folder's path takes whole, and the path within a number of rows (`undefined`: not even its name's two ends fit). */
+function pathRowsOf(directory: string, columns: number): { readonly all: number; readonly within: (rows: number) => string | undefined } {
+  const cut = new Map<number, string | undefined>();
+  return {
+    all: outsideRows(cardName(directory), columns),
+    within: (rows) => {
+      if (!cut.has(rows)) {
+        const text = folderInRows(directory, columns, rows, cardName);
+        cut.set(rows, text === undefined ? undefined : wrapOutside(text, columns));
+      }
+      return cut.get(rows);
+    }
+  };
+}
+
+/** Shown while the window cannot hold the title, the folder, the risk and the choices together. Trust cannot be chosen then. */
+export const TRUST_REFUSED_SMALL = "Window too small to trust: enlarge it";
+/** The same for ever narrower windows: the first that fits is shown. */
+const TRUST_REFUSED_SMALL_ROWS = [TRUST_REFUSED_SMALL, "Too small: enlarge it", "Too small to trust"];
+/** In place of a path or a reason that the rows cannot hold, with both of its ends, at all. */
+const DOES_NOT_FIT = "… (does not fit)";
 /** The most rows the folder's path takes, however long it is. */
 const TRUST_PATH_ROWS = 8;
+/** After a resize the card must have been on the screen for this long before it can be answered with trust. */
+const RESIZE_PAINTED_MS = 250;
 /** The answer does not cover a provider that the window cannot show: the card says so. */
 export const TRUST_TOO_SMALL = "Window too small to show every provider: one not shown is not approved";
 /** The same at 60 columns or fewer. */
@@ -734,6 +797,9 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
+import { maskForDisplay } from "../../../display-cut.js";
+import { printableLine } from "../../terminal-text-sanitizer.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";

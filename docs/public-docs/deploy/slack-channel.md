@@ -14,8 +14,8 @@ Connect one deployed entry to Slack through an operator-configured channel that 
 1. In the host's `startAgentServer` call, set `slack` with `deploymentId`, `entryId`, `teamId`, `appId`, `botUserId`, `allowedChannels`, `allowedUsers`, `signingSecretRef: { env: "SLACK_SIGNING_SECRET" }`, and `botTokenRef: { env: "SLACK_BOT_TOKEN" }`.
 2. Point the app's Events API request URL at your server's `/channels/slack/<entryId>` endpoint and subscribe to the relevant Events API events for user messages and `app_mention`.
    Slack sends events with `POST`, and the endpoint verifies the Slack v0 signature instead of requiring a deployment bearer token.
-3. In an allowed channel, the bot requires an explicit mention by default. Set `requireMention: false` to answer every allowed message, or `requireMention: true` to require a mention in DMs too. DMs default to not requiring a mention.
-4. Set `threadMentionOnly: true` with the default mention policy to activate a thread after its first mention. Later unmentioned messages in that same Slack thread are answered, while unrelated channel messages remain ignored. This activation survives a serve restart when a durable channel inbox is configured.
+3. By default the bot answers every message from an allowed user in an allowed channel. Set `requireMention: true` to answer only messages that mention the bot; this applies to DMs too. We recommend this or the next setting for a new deployment in a channel where people also talk to each other.
+4. Set `threadMentionOnly: true` to activate a thread after its first mention. Later unmentioned messages in that same Slack thread are answered, while unrelated channel messages are ignored. Without `requireMention`, DMs still need no mention. This activation survives a serve restart when a durable channel inbox is configured.
 5. Send a message or mention the app from an allowed user in an allowed channel.
    The message starts or continues an entry-bound Studio thread keyed by the Slack channel and root message timestamp.
    Other allowed users can continue the same thread, and the final answer returns in that Slack thread after a successful run finishes.
@@ -48,7 +48,7 @@ Instead of configuring the mount in host code, use `omega serve --channels-confi
 }
 ```
 
-`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. `requireMention` and `threadMentionOnly` take the host-code defaults: a channel message runs only when it mentions the bot, so set `requireMention: false` to answer every message in an allowed channel. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
+`approvers` is optional, as in host code, and so is `allowedBots`: exact, non-empty Slack bot ids whose posts thread context may quote, empty by default. `requireMention` and `threadMentionOnly` take the host-code defaults: with neither, every allowed message runs. Set `"threadMentionOnly": true` to require a mention to start a thread in a channel but not in a DM, or `"requireMention": true` to require one everywhere. Set the variables the file names (each at least 16 characters), and the deployment's token, then start the server:
 
 <!-- verified-by: examples/docs/integrations/channels/serve-channels-config.test.ts -->
 ```bash

@@ -205,6 +205,7 @@ describe("argument picker — Enter runs what was typed; only a CHOSEN value is 
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness initial="/effort " onSubmit={(v) => submitted.push(v)} />);
     stdin.write(DOWN);
+    stdin.write(DOWN);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ medium"));
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual(["/effort medium"]));

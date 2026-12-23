@@ -36,6 +36,14 @@ export interface VsCodeTextEditor {
   };
 }
 
+export interface VsCodeDiagnostic {
+  readonly message: string;
+  readonly severity?: number;
+  readonly range?: {
+    readonly start?: { readonly line?: number };
+  };
+}
+
 export interface VsCodeWebview {
   options: { enableScripts?: boolean; localResourceRoots?: readonly VsCodeUri[] };
   html: string;
@@ -60,6 +68,10 @@ export interface VsCodeTextDocumentContentProvider {
 export interface VsCodeExtensionContext {
   readonly extensionPath: string;
   readonly subscriptions: VsCodeDisposable[];
+  readonly workspaceState?: {
+    get<T>(key: string, defaultValue?: T): T | undefined;
+    update(key: string, value: unknown): PromiseLike<void>;
+  };
 }
 
 export interface VsCodeApi {
@@ -74,11 +86,27 @@ export interface VsCodeApi {
       writeFile(uri: VsCodeUri, content: Uint8Array): PromiseLike<void>;
       readFile(uri: VsCodeUri): PromiseLike<Uint8Array>;
     };
-    getConfiguration(section?: string): { get<T>(key: string, defaultValue?: T): T | undefined };
+    getConfiguration(section?: string, scope?: VsCodeUri): {
+      get<T>(key: string, defaultValue?: T): T | undefined;
+      /** The value from each place it is set in: `globalValue` is the user or remote settings, the other two a project's. */
+      inspect<T>(key: string):
+        | {
+            readonly defaultValue?: T;
+            readonly globalValue?: T;
+            readonly workspaceValue?: T;
+            readonly workspaceFolderValue?: T;
+          }
+        | undefined;
+    };
     registerTextDocumentContentProvider(
       scheme: string,
       provider: VsCodeTextDocumentContentProvider
     ): VsCodeDisposable;
+  };
+  readonly languages?: {
+    getDiagnostics(
+      uri?: VsCodeUri
+    ): ReadonlyArray<readonly [VsCodeUri, ReadonlyArray<VsCodeDiagnostic>]>;
   };
   readonly window: {
     readonly activeTextEditor?: VsCodeTextEditor;

@@ -154,7 +154,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The run's use of the profile (`packages/core/src/subagents.ts:1080-1182`) and the result (`packages/core/src/subagents.ts:2721-2771`). The empty-command failure (`packages/core/src/subagents.ts:1119-1121`, `:971-1021`), the environment merge (`packages/core/src/subagents.ts:2714-2719`), `createShellSubagentProfile` (`packages/core/src/subagents.ts:1293-1319`) and runtime inference (`packages/core/src/subagents.ts:2517-2535`).
+The run's use of the profile (`packages/core/src/subagents.ts:1024-1126`) and the result (`packages/core/src/subagents.ts:2665-2715`). The empty-command failure (`packages/core/src/subagents.ts:1063-1065`, `:971-1021`), the environment merge (`packages/core/src/subagents.ts:2658-2663`), `createShellSubagentProfile` (`packages/core/src/subagents.ts:1237-1263`) and runtime inference (`packages/core/src/subagents.ts:2461-2479`).
 
 </details>
 
@@ -349,9 +349,9 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Trace fields and output masking (`packages/core/src/subagents.ts:1127-1144`, `packages/core/src/subagents.ts:2845-2889`); the spawn and session tools set the flag (`packages/core/src/subagents.ts:1412-1413`, `packages/core/src/subagents.ts:1603-1604`).
+Trace fields and output masking (`packages/core/src/subagents.ts:1071-1088`, `packages/core/src/subagents.ts:2789-2833`); the spawn and session tools set the flag (`packages/core/src/subagents.ts:1356-1357`, `packages/core/src/subagents.ts:1547-1548`).
 
-How the runner resolves each field (`packages/core/src/subagents.ts:1080-1144`), the command it gives the sandbox and the status mapping (`packages/core/src/subagents.ts:1146-1165`), and the parent reference (`packages/core/src/subagents.ts:2815-2830`). The supervisor links the input's signal to its own (`packages/core/src/subagents.ts:867-868`, `packages/core/src/subagents.ts:2560-2572`) and passes that to the runner (`packages/core/src/subagents.ts:898-908`).
+How the runner resolves each field (`packages/core/src/subagents.ts:1024-1088`), the command it gives the sandbox and the status mapping (`packages/core/src/subagents.ts:1090-1109`), and the parent reference (`packages/core/src/subagents.ts:2759-2774`). The supervisor links the input's signal to its own (`packages/core/src/subagents.ts:811-812`, `packages/core/src/subagents.ts:2504-2516`) and passes that to the runner (`packages/core/src/subagents.ts:842-852`).
 
 </details>
 
@@ -442,7 +442,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/subagents.ts:410-411`, `:829-835`), the preview (`packages/core/src/subagents.ts:3188-3190`) and the evidence (`packages/core/src/subagents.ts:2739-2747`).
+The defaults (`packages/core/src/subagents.ts:410-411`, `:829-835`), the preview (`packages/core/src/subagents.ts:3132-3134`) and the evidence (`packages/core/src/subagents.ts:2683-2691`).
 
 </details>
 
@@ -464,7 +464,7 @@ The defaults (`packages/core/src/subagents.ts:410-411`, `:829-835`), the preview
 
 - `runner` runs each session, a default `CommandSubagentRunner` unless set. Its `previewChars` applies, and so does its `defaultTimeoutMs`: a session with no limit of its own, from the input or the profile, gets the runner's default (120,000 ms unless set), recorded as the session's budget.
 - `store` keeps the session records, in memory unless set. A `FileSubagentSessionStore(path)` keeps them in one file that another process, or `omega subagent replay`, can read.
-- `maxDepth` caps how deep spawns nest: a subagent started by a subagent is depth 2, and the supervisor reads the depth from `parent.subagentSessionId`, the session that makes the spawn. `maxConcurrent` caps the live sessions of one root run, keyed by `parent.runId`. Both are on by default (3 and 20). Each supervisor counts its own sessions: `omega subagent run` builds one per process, so separate runs do not count each other (`packages/cli/src/subagent-command.ts:82-91`). A spawn past either cap is not run: `start` returns a `failed` session whose `error` is `subagent_depth_limit` or `subagent_concurrency_limit` (also in `metadata.refusal`) and whose `message` says what happened and how to change the limit, and the parent run continues. A supervisor refusal also saves the numbers behind it in `metadata`: `refusalLimit`, and `refusalDepth` for a depth refusal or `refusalLive` for a concurrency refusal. The `subagent_spawn` tool returns the same three fields in its result. A slot frees when a session finishes, fails or is cancelled. `Infinity` turns a cap off, and any other value that is not a positive integer throws a `TypeError` at construction.
+- `maxDepth` caps how deep spawns nest: a subagent started by a subagent is depth 2, and the supervisor reads the depth from `parent.subagentSessionId`, the session that makes the spawn. `maxConcurrent` caps the live sessions of one root run, keyed by `parent.runId`. Both are on by default (3 and 20). Each supervisor counts its own sessions: `omega subagent run` builds one per process, so separate runs do not count each other (`packages/cli/src/subagent-command.ts:83-92`). A spawn past either cap is not run: `start` returns a `failed` session whose `error` is `subagent_depth_limit` or `subagent_concurrency_limit` (also in `metadata.refusal`) and whose `message` says what happened and how to change the limit, and the parent run continues. A supervisor refusal also saves the numbers behind it in `metadata`: `refusalLimit`, and `refusalDepth` for a depth refusal or `refusalLive` for a concurrency refusal. The `subagent_spawn` tool returns the same three fields in its result. A slot frees when a session finishes, fails or is cancelled. `Infinity` turns a cap off, and any other value that is not a positive integer throws a `TypeError` at construction.
 - A session's depth is passed to its run in metadata (`subagentDepth`, `subagentRoot`) and to its child process in the env keys `OMEGA_SUBAGENT_DEPTH` and `OMEGA_SUBAGENT_ROOT`. In a process that an Omega parent started, a start that names no parent session counts from that depth.
 - `supervisorId` marks every session this supervisor starts. It is generated unless set, and a fixed id may be active only once per process: a second supervisor with it throws while the first has not called `dispose()`.
 
@@ -553,7 +553,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`SubagentSupervisor` (`packages/core/src/subagents.ts:752-1067`), its session budget (`packages/core/src/subagents.ts:866`), and the sweep rules (`packages/core/src/subagents.ts:989-1045`, `:2595-2601`).
+`SubagentSupervisor` (`packages/core/src/subagents.ts:696-1011`), its session budget (`packages/core/src/subagents.ts:810`), and the sweep rules (`packages/core/src/subagents.ts:933-989`, `:2595-2601`).
 
 </details>
 
@@ -696,7 +696,7 @@ Keep the default approval and check each call in `approveTool`, as the [spawn ex
 
 <details><summary>Source</summary>
 
-The tool, its default approval and its runner (`packages/core/src/subagents.ts:1321-1423`), and how a call becomes a profile (`packages/core/src/subagents.ts:2574-2611`).
+The tool, its default approval and its runner (`packages/core/src/subagents.ts:1265-1367`), and how a call becomes a profile (`packages/core/src/subagents.ts:2518-2555`).
 
 </details>
 
@@ -797,7 +797,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createSubagentSessionTools` and the approval of each tool (`packages/core/src/subagents.ts:1532-1713`).
+`createSubagentSessionTools` and the approval of each tool (`packages/core/src/subagents.ts:1476-1657`).
 
 </details>
 
@@ -909,7 +909,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createSubagentSessionReplay` (`packages/core/src/subagents.ts:1768-1795`) and its transcript (`packages/core/src/subagents.ts:2229-2252`); the comparison and its thresholds (`packages/core/src/subagents.ts:1847-1875`, `:1612-1748`).
+`createSubagentSessionReplay` (`packages/core/src/subagents.ts:1712-1739`) and its transcript (`packages/core/src/subagents.ts:2173-2196`); the comparison and its thresholds (`packages/core/src/subagents.ts:1791-1819`, `:1612-1748`).
 
 </details>
 

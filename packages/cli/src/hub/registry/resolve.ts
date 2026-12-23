@@ -70,7 +70,7 @@ export async function resolveVersion(client: RegistryClient, ref: HubRef, out: (
       if (!VERSION.test(meta.version)) return { code: 1, message: `the registry answered version "${meta.version}" for ${formatRef(current)}, which is not plain MAJOR.MINOR.PATCH with no leading zeros, so it was not used.` };
       if (meta.status === "removed") return { code: 1, message: `${formatRef(current, meta.version)} was removed from the Omega Hub. Nothing was installed or run.` };
       if (meta.status !== "approved" && meta.status !== "yanked") return { code: 1, message: `${formatRef(current, meta.version)} is ${String(meta.status)}, not an approved version.` };
-      if (meta.status === "yanked") out(`Warning: ${formatRef(current, meta.version)} is yanked: ${meta.yankedReason ?? "no reason given"}. Use a newer version when there is one.\n`);
+      if (meta.status === "yanked") out(`Warning: ${formatRef(current, meta.version)} is yanked: ${consentText(meta.yankedReason ?? "no reason given")}. Use a newer version when there is one.\n`);
       return { ref: { publisher: current.publisher, name: current.name, version: meta.version }, entry, meta, tier: entry.publisher.tier };
     } catch (error) {
       if (error instanceof RegistryMoved && hop === 0) {
@@ -93,3 +93,4 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+import { consentText } from "../../consent-text.js";

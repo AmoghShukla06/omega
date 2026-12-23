@@ -441,8 +441,8 @@ const NON_ASCII = /[^\x00-\x7f]/u;
 // A scheme may follow a word character (`200https://h/p`), so no word boundary is asked for in front of it.
 // A scheme may also start right after a whole CSI whatever its final byte is (`\x1b[2Khttps://h/p`, `\x1b[1Ahttps://h/p`), but not on the bytes of a CSI.
 const ABSOLUTE_URL = /(?=[A-Za-z])(?:(?<![A-Za-z])(?<!\x1b\[[0-?]{0,256}[ -/]{0,16})|(?<=\x1b\[[0-?]{0,256}[ -/]{0,16}[@-~]))[A-Za-z][A-Za-z0-9+.-]*:(?:\\*\/){2}[^\s"'<>`\x1b\x07]+/gu;
-const ESCAPED_SLASH = /\\+\//gu;
-const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/u;
+const ESCAPED_SLASH = /(?<!\\)\\+\//gu;
+const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]}])[.,;:!?)\]}]+$/u;
 /** How many times escape sequences are decoded again while the text still changes (`%2574` is `%74` and then `t`). */
 const REDACTION_DECODE_LEVELS = 8;
 /** The most punctuation units read between a name and its separator (`**token**:`, `(token):`, `token?:`, `"token\":`). */

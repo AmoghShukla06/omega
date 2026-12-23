@@ -142,9 +142,9 @@ function emit(
   changesLive: boolean,
   result: SubResult
 ): SkillsSurfaceResult {
-  const out = json ? `${JSON.stringify(result.json)}\n` : `${result.text}\n`;
+  const text = result.text.split("\n").map(laidOutLine).join("\n"), out = json ? `${JSON.stringify(result.json)}\n` : `${text}\n`;
   input.io.write(out);
-  return { handled: true, action, changed: changesLive, text: result.text, json: result.json };
+  return { handled: true, action, changed: changesLive, text, json: result.json };
 }
 
 // list
@@ -178,10 +178,10 @@ function renderPackLine(pack: EvaluatedSkillPack): string {
   const tools = `${toolCount} tool${toolCount === 1 ? "" : "s"}`;
   if (pack.live) {
     const keyFp = pack.record.artifact.provenance?.keyFingerprint?.slice(0, 8) ?? "unsigned";
-    return `✓ /${token} · ${skill.description} · signed ${keyFp} · ${tools}`;
+    return `✓ /${token} · ${consentText(skill.description)} · signed ${keyFp} · ${tools}`;
   }
   if (pack.record.active) {
-    return `✗ ${token} · INERT: ${pack.verification.blockedReason ?? "unverified"} · ${tools}`;
+    return `✗ ${token} · INERT: ${consentText(pack.verification.blockedReason ?? "unverified")} · ${tools}`;
   }
   return `○ ${token} · off — /skills activate ${token}`;
 }
@@ -246,7 +246,7 @@ function signDraft(input: SkillsSurfaceInput, arg: string, env: NodeJS.ProcessEn
   const rel = path.relative(input.workspaceRoot, outPath) || outPath;
   const keyFp = signed.artifact.provenance?.keyFingerprint.slice(0, 8) ?? "?";
   return {
-    text: `✓ signed '${skill.name}' → ${rel} · key ${keyFp} · share it, then /skills add ${rel}`,
+    text: `✓ signed '${consentText(skill.name)}' → ${rel} · key ${keyFp} · share it, then /skills add ${rel}`,
     json: { protocol: SKILLS_SURFACE_PROTOCOL, signed: skillSummary(signed.artifact), file: rel }
   };
 }
@@ -276,12 +276,12 @@ function addArtifact(input: SkillsSurfaceInput, arg: string, env: NodeJS.Process
   const token = sanitizeSkillToken(artifact.skill.name) ?? artifact.skill.name;
   if (verification.ok) {
     return {
-      text: `✓ added '${artifact.skill.name}' — live now as /${token} + @${token}`,
+      text: `✓ added '${consentText(artifact.skill.name)}' — live now as /${token} + @${token}`,
       json: { protocol: SKILLS_SURFACE_PROTOCOL, added: skillSummary(artifact), live: true }
     };
   }
   return {
-    text: `▲ added '${artifact.skill.name}' but it is INERT: ${verification.blockedReason}. It is listed, not callable.`,
+    text: `▲ added '${consentText(artifact.skill.name)}' but it is INERT: ${verification.blockedReason}. It is listed, not callable.`,
     json: { protocol: SKILLS_SURFACE_PROTOCOL, added: skillSummary(artifact), live: false, reason: verification.blockedReason }
   };
 }
@@ -299,8 +299,8 @@ function toggle(input: SkillsSurfaceInput, arg: string, active: boolean, env: No
   }
   const token = sanitizeSkillToken(name) ?? name;
   return active
-    ? { text: `✓ activated '${name}' — /${token} + @${token} enabled`, json: { protocol: SKILLS_SURFACE_PROTOCOL, activated: name } }
-    : { text: `✓ deactivated '${name}' — kept installed, /${token} disabled`, json: { protocol: SKILLS_SURFACE_PROTOCOL, deactivated: name } };
+    ? { text: `✓ activated '${consentText(name)}' — /${token} + @${token} enabled`, json: { protocol: SKILLS_SURFACE_PROTOCOL, activated: name } }
+    : { text: `✓ deactivated '${consentText(name)}' — kept installed, /${token} disabled`, json: { protocol: SKILLS_SURFACE_PROTOCOL, deactivated: name } };
 }
 
 function removeSkill(input: SkillsSurfaceInput, arg: string, env: NodeJS.ProcessEnv): SubResult {
@@ -312,7 +312,7 @@ function removeSkill(input: SkillsSurfaceInput, arg: string, env: NodeJS.Process
   if (!result.ok) {
     return errorResult(result.reason ?? "no change");
   }
-  return { text: `✓ removed '${name}' — uninstalled (rollback cannot restore it; re-add the artifact)`, json: { protocol: SKILLS_SURFACE_PROTOCOL, removed: name } };
+  return { text: `✓ removed '${consentText(name)}' — uninstalled (rollback cannot restore it; re-add the artifact)`, json: { protocol: SKILLS_SURFACE_PROTOCOL, removed: name } };
 }
 
 function rollback(input: SkillsSurfaceInput, env: NodeJS.ProcessEnv): SubResult {
@@ -339,7 +339,7 @@ function verifyOne(workspaceRoot: string, arg: string, env: NodeJS.ProcessEnv): 
   const state = pack.live ? "live" : pack.record.active ? "inert" : "off";
   const detail = pack.verification.ok ? "signature verified · install scan clean" : (pack.verification.blockedReason ?? "unverified");
   return {
-    text: `${pack.live ? "✓" : "✗"} ${skill.name} — ${state} · ${detail}`,
+    text: `${pack.live ? "✓" : "✗"} ${consentText(skill.name)} — ${state} · ${detail}`,
     json: {
       protocol: SKILLS_SURFACE_PROTOCOL,
       name: skill.name,
@@ -400,3 +400,6 @@ function errorResult(message: string): SubResult {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentText, laidOutLine } from "../consent-text.js";

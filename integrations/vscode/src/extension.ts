@@ -5,14 +5,15 @@
  *   - ACP JSON-RPC 2.0 stdio bridge (`AcpClient`)
  *   - Inline diff preview & apply provider (`OmegaDiffProvider`, `omega-diff:` scheme)
  *   - Sidebar chat panel (`OmegaChatViewProvider`, `omega.chatView`)
- *   - Workspace commands (`omega.openChat`, `omega.attachActiveFile`, `omega.newSession`,
- *     `omega.cancelTurn`, `omega.previewDiff`, `omega.applyDiff`)
+ *   - Workspace commands (`omega.openChat`, `omega.attachActiveFile`, `omega.attachSelection`,
+ *     `omega.newSession`, `omega.cancelTurn`, `omega.previewDiff`, `omega.applyDiff`)
  */
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { AcpClient, type AcpMode } from "./acpClient.js";
-import { OmegaChatViewProvider } from "./chatViewProvider.js";
+import { AcpClient } from "./acpClient.js";
+import { configuredAcpMode } from "./acpMode.js";
+import { OmegaChatViewProvider, type AcpSessionStore } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
 import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
 import { startIdeBridgeServer, type IdeBridgeServerHandle } from "./ideBridgeServer.js";
@@ -96,13 +97,21 @@ export function activateWithApi(
     extensionPath: context.extensionPath,
     workspaceRoot
   });
-  const defaultMode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
+  const defaultMode = configuredAcpMode(vscode);
 
   const acp = options.acpClient ?? new AcpClient({ command: launch.command, args: launch.args, cwd: workspaceRoot });
   activeClient = acp;
 
   const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode });
   activeTelemetry = telemetry;
+  const sessionKey = `omega.acp.session:${workspaceRoot}`;
+  const sessionStore: AcpSessionStore | undefined = context.workspaceState
+    ? {
+        get: () => context.workspaceState?.get<string>(sessionKey),
+        set: (sessionId) => context.workspaceState?.update(sessionKey, sessionId),
+        clear: () => context.workspaceState?.update(sessionKey, undefined)
+      }
+    : undefined;
   const telemetryToggleDisposable = vscode.env?.onDidChangeTelemetryEnabled?.((enabled) => {
     telemetry.setVsCodeTelemetryEnabled(enabled);
   });
@@ -113,7 +122,14 @@ export function activateWithApi(
   });
 
   const diffProvider = new OmegaDiffProvider(vscode, workspaceRoot);
-  const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot });
+  const chatProvider = new OmegaChatViewProvider({
+    vscode,
+    acp,
+    diffProvider,
+    workspaceRoot,
+    sessionStore,
+    initialMode: defaultMode
+  });
 
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(OMEGA_DIFF_SCHEME, diffProvider),
@@ -130,10 +146,20 @@ export function activateWithApi(
       }
       return attached;
     }),
+    vscode.commands.registerCommand("omega.attachSelection", () => {
+      const attached = chatProvider.attachSelection();
+      telemetry.captureCommand("omega.attachSelection", attached ? "ok" : "error");
+      if (!attached) {
+        void vscode.window.showWarningMessage("Omega: Select code in a workspace file to attach it to chat.");
+      }
+      return attached;
+    }),
     vscode.commands.registerCommand("omega.newSession", async () => {
       try {
         if (!acp.isConnected) await acp.connect();
         const id = await acp.newSession(workspaceRoot, defaultMode);
+        await chatProvider.rememberSession(id);
+        await chatProvider.refreshSessions();
         telemetry.captureCommand("omega.newSession", "ok");
         void vscode.window.showInformationMessage(`Omega ACP session started (${id}).`);
         return id;
@@ -166,13 +192,22 @@ export function activateWithApi(
     diffProvider
   );
 
-  // Loopback bridge for `omega ide` in the terminal: publishes .omega/ide-bridge.json for this workspace.
-  // Opt out with `omega.ideBridge.enabled: false`; a failure to bind never blocks activation.
+  // Bridge for `omega ide` in the terminal: publishes .omega/ide-bridge.json for this workspace.
+  // It binds to loopback by default. Configure a bind host for remote workspaces and publicHost
+  // when a reverse proxy or SSH setup exposes a different hostname.
   if (options.ideBridge !== false && cfg.get<boolean>("ideBridge.enabled", true) !== false && vscode.workspace.workspaceFolders?.[0] !== undefined && existsSync(workspaceRoot)) {
+    const bridgeHost = cfg.get<string>("ideBridge.host", "127.0.0.1") ?? "127.0.0.1";
+    const bridgePublicHost = cfg.get<string>("ideBridge.publicHost", "")?.trim();
     let bridge: IdeBridgeServerHandle | undefined;
     let disposed = false;
     context.subscriptions.push({ dispose: () => { disposed = true; bridge?.dispose(); } });
-    void startIdeBridgeServer({ vscode, workspaceRoot, diffProvider }).then(
+    void startIdeBridgeServer({
+      vscode,
+      workspaceRoot,
+      diffProvider,
+      host: bridgeHost,
+      ...(bridgePublicHost ? { publicHost: bridgePublicHost } : {})
+    }).then(
       (handle) => { if (disposed) handle.dispose(); else bridge = handle; },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);

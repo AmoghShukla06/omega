@@ -53,7 +53,7 @@ const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
   // PEM private-key block, whole.
   { shape: "private-key", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY-----/ },
   // OpenAI / Anthropic style keys: sk-..., sk-proj-..., sk-ant-... (`secretValueShape` names an `sk-ant-` match anthropic-key).
-  { shape: "openai-key", pattern: /\bsk-(?:[A-Za-z0-9]+-)*[A-Za-z0-9_]{20,}\b/ },
+  { shape: "openai-key", pattern: /\bsk-(?<!\bsk-(?:[A-Za-z0-9]+-)*?sk-)(?:[A-Za-z0-9]+-)*[A-Za-z0-9_]{20,}\b/ },
   // GitHub tokens: ghp_, gho_, ghu_, ghs_, ghr_, and fine-grained github_pat_.
   { shape: "github-token", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/ },
   // Stripe live and restricted keys and webhook secrets.
@@ -77,7 +77,7 @@ const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
   { shape: "e2b-key", pattern: /\be2b_[a-f0-9]{20,}\b/ },
   { shape: "daytona-key", pattern: /\bdtn_[a-f0-9]{20,}\b/ },
   // JSON Web Tokens: three base64url segments, the first two starting with an encoded `{"`.
-  { shape: "json-web-token", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ }
+  { shape: "json-web-token", pattern: /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ }
 ]);
 
 /**
@@ -98,7 +98,7 @@ export const SECRET_VALUE_PATTERNS: readonly RegExp[] = Object.freeze(SECRET_VAL
  */
 export function secretValueShape(text: string): SecretShapeClass | undefined {
   for (const { shape, pattern } of SECRET_VALUE_SHAPES) {
-    const match = regExpExec(pattern, text);
+    const match = regExpExec(pattern, searchedPart(text, pattern));
     if (match === null) continue;
     return shape === "openai-key" && match[0].startsWith("sk-ant-") ? "anthropic-key" : shape;
   }
@@ -120,7 +120,7 @@ const GLOBAL_SECRET_VALUE_PATTERNS: readonly RegExp[] = SECRET_VALUE_PATTERNS.ma
 export function redactSecretValuesInText(text: string, mode: SecretRedactionMode = "placeholder"): string {
   let out = text;
   for (const pattern of GLOBAL_SECRET_VALUE_PATTERNS) {
-    out = regExpReplace(out, pattern, (match) => redactedSecretMarker(match, mode));
+    out = replaceSecretShape(out, pattern, (match) => redactedSecretMarker(match, mode));
   }
   return out;
 }
@@ -271,7 +271,7 @@ function normalizeFieldName(key: string): string {
 }
 
 /** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link redactUrlUserinfo}. */
-const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi;
+const URL_USERINFO_RULE = /([a-z](?<![a-z][a-z0-9+.-]*?[a-z])[a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi;
 
 // Created on first use, not while this module evaluates: the own-fields import is at the end of this file
 // (scripts/check-late-imports.mjs). Each tester is still made once, from the methods own-fields captured at load.
@@ -419,7 +419,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
     out = replaceLiteralSecret(out, value); // no String-separator Symbol.split/replace dispatch
   }
   for (const [pattern, replacement] of SECRET_TEXT_REDACTION_RULES) {
-    out = pattern === URL_USERINFO_RULE ? redactUrlUserinfo(out) : regExpReplace(out, pattern, replacement);
+    out = pattern === URL_USERINFO_RULE ? redactUrlUserinfo(out) : replaceSecretShape(out, pattern, replacement);
   }
   // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
   out = redactSecretValuesInText(out);
@@ -473,7 +473,7 @@ function commandLineSecretFindings(text: string): GuardFinding[] {
 
 // Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
 // cited lines above keep their numbers.
-import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "./own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "./own-fields.js"; import { replaceSecretShape, searchedPart } from "./private-key-blocks.js";
 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

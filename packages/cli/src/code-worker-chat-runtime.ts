@@ -1595,7 +1595,7 @@ export function codeWorkerChatRuntimeRunInput(
 export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "sandboxRoot" | "profile">) {
   return {
     mode: "local" as const,
-    root: input.sandboxRoot, confineShell: resolveSurfaceShellConfinement(input.args), // default `auto` (audit L05-F18)
+    root: input.sandboxRoot, confineShell: resolveSurfaceShellConfinement(input.args), unattended: true, // default `auto` (audit L05-F18)
     inheritEnv: hasFlag(input.args, "--inherit-env"), env: { ...omegaToolCallEnv("omega code-worker") },
     ...(hasFlag(input.args, "--no-command-approval")
       ? {}

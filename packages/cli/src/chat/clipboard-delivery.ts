@@ -19,6 +19,9 @@ import { clipboardWriteCommands, osc52Sequence } from "./tui/transcript-source.j
 /** How a copy actually landed. `none` means nothing carried it — never report success for this. */
 export type ClipboardDelivery = "clipboard" | "osc52" | "none";
 
+/** Keep a clipboard owner from blocking the TUI's copy path indefinitely. */
+export const CLIPBOARD_WRITE_TIMEOUT_MS = 500;
+
 export function isSshSession(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env.SSH_CONNECTION?.length ?? 0) > 0 || (env.SSH_TTY?.length ?? 0) > 0;
 }
@@ -52,7 +55,13 @@ export function deliverClipboardText(text: string, deps: ClipboardDeliveryDeps =
   }
   for (const bridge of clipboardWriteCommands(platform)) {
     try {
-      const run = spawn(bridge.cmd, [...bridge.args], { input: text });
+      // xclip/xsel fork a selection owner that can inherit stdout/stderr. Ignore both pipes so
+      // spawnSync does not wait for that owner, and bound every bridge as a final safety net.
+      const run = spawn(bridge.cmd, [...bridge.args], {
+        input: text,
+        stdio: ["pipe", "ignore", "ignore"],
+        timeout: CLIPBOARD_WRITE_TIMEOUT_MS,
+      });
       if (run.error === undefined && run.status === 0) {
         return "clipboard";
       }

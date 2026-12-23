@@ -12,7 +12,7 @@ import type { AgentSpec, ModelProvider } from "./types.js";
 
 /** Normalise a URL for matching: lower-case host, no `www.`, no fragment, no tracking params, no trailing slash. */
 export function normalizeCitationUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/[)\].,;:*>"'`]+$/u, "");
+  const trimmed = raw.trim().replace(/(?<![)\].,;:*>"'`])[)\].,;:*>"'`]+$/u, "");
   try {
     const u = new URL(trimmed);
     u.hash = "";
@@ -20,11 +20,11 @@ export function normalizeCitationUrl(raw: string): string {
       if (/^(utm_|fbclid$|gclid$|ref$)/iu.test(key)) u.searchParams.delete(key);
     }
     const host = u.hostname.toLowerCase().replace(/^www\./u, "");
-    const path = u.pathname.replace(/\/+$/u, "");
+    const path = u.pathname.replace(/(?<!\/)\/+$/u, "");
     const query = u.searchParams.toString();
     return `${host}${path}${query === "" ? "" : `?${query}`}`;
   } catch {
-    return trimmed.toLowerCase().replace(/^https?:\/\/(www\.)?/u, "").replace(/\/+$/u, "");
+    return trimmed.toLowerCase().replace(/^https?:\/\/(www\.)?/u, "").replace(/(?<!\/)\/+$/u, "");
   }
 }
 
@@ -124,7 +124,7 @@ const URL_RE = /https?:\/\/[^\s)\]>"'`<]+/gu;
 const STOP = new Set("that this with from have were been their there which would about into than then also over such when what will your they them these those only more most some other while where after before between within without through under both each very much many just like".split(" "));
 
 function words(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9][a-z0-9.\-+]*[a-z0-9]|[a-z0-9]/gu) ?? []).map((w) => w.replace(/\.+$/u, ""));
+  return (text.toLowerCase().match(/[a-z0-9][a-z0-9.\-+]*[a-z0-9]|[a-z0-9]/gu) ?? []).map((w) => w.replace(/(?<!\.)\.+$/u, ""));
 }
 
 /** Content words of a claim: numbers and words of 4+ letters that are not filler. */
@@ -247,7 +247,7 @@ export function extractCitations(report: string): Extracted[] {
         const linkOnly = isLinkOnly(stripCell(cell.text.replace(MD_LINK_RE, " ").replace(FOOTNOTE_RE, " ")));
         const cellMatches = [...cell.text.matchAll(URL_RE)];
         for (const m of cellMatches) {
-          const url = m[0].replace(/[.,;:*]+$/u, "");
+          const url = m[0].replace(/(?<![.,;:*])[.,;:*]+$/u, "");
           const at = lineStart + cell.start + (m.index ?? 0);
           const keyText = key === undefined || key === cell ? "" : scored(key.text);
           const claim = linkOnly ? row : [keyText, own].filter((part) => part !== "").join(" ");
@@ -268,7 +268,7 @@ export function extractCitations(report: string): Extracted[] {
     }
     for (const m of matches) {
       const index = m.index ?? 0;
-      const url = m[0].replace(/[.,;:*]+$/u, "");
+      const url = m[0].replace(/(?<![.,;:*])[.,;:*]+$/u, "");
       out.push({ url, claim: claimFor(index), start: lineStart + index, end: lineStart + index + url.length });
     }
   }

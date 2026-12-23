@@ -123,7 +123,7 @@ export function jsonParser<T = JsonValue>(options: JsonParserOptions = {}): Outp
   };
 }
 
-// The whole-reply fence pattern in json-reply.ts (/^```(?:json)?\s*([\s\S]*?)\s*```$/i) backtracks on whitespace.
+// The fence patterns in json-reply.ts read a reply once. The estimate below stays, so that the same replies are refused.
 // One pass of its lazy scan costs about the text's length plus the square of each whitespace run. A reply that
 // ends in a fence matches in one pass; any other fenced reply fails only after one pass for every way the opening
 // `\s*` (after an optional `json`) can backtrack. Fenced text whose estimate is over this budget is refused.

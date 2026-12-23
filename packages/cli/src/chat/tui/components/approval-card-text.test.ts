@@ -27,6 +27,18 @@ describe("wrapWords (F4 — never split a word the reviewer has to read)", () =>
     expect(wrapWords("/very/long/path/without/spaces", 10)).toEqual(["/very/long", "/path/with", "out/spaces"]);
   });
 
+  it("starts a word that is wider than a row where the row is, not on a row of its own", () => {
+    expect(wrapWords("cat /very/long/path now", 10)).toEqual(["cat /very/", "long/path", "now"]);
+    // A symbol takes two cells, so a long word of them is wider than the row sooner than it looks.
+    expect(wrapWords(`echo ${"═".repeat(12)} ok`, 20)).toEqual([
+      `echo ${"═".repeat(7)}`,
+      `${"═".repeat(5)} ok`,
+    ]);
+    // A word that fits a row is never cut, and nothing is cut where no part of the word has room.
+    expect(wrapWords("run 0123456789", 10)).toEqual(["run", "0123456789"]);
+    expect(wrapWords("0123456789 /very/long/path", 10)).toEqual(["0123456789", "/very/long", "/path"]);
+  });
+
   it("keeps indentation on the first row and never breaks inside it", () => {
     expect(wrapWords("    return value", 40)).toEqual(["    return value"]);
     // The only space is inside the indentation, so this is one token wider than the row: hard cut.

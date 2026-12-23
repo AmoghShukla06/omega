@@ -141,7 +141,7 @@ slow worker: timed_out
 
 <details><summary>Source</summary>
 
-The manifest builder and its checks (`packages/core/src/delegated-worker-adapters.ts:105-150`); the runtime inferred from the command (`packages/core/src/subagents.ts:2517-2535`), recorded with each session (`packages/core/src/subagents.ts:870-877`) and compared on replay (`packages/core/src/subagents.ts:1984-1991`); the runner's default timeout (`packages/core/src/subagents.ts:410`, `packages/core/src/subagents.ts:1075-1088`); `delegatedWorkerAdapterEnvironment` (`packages/core/src/delegated-worker-adapters.ts:188-201`).
+The manifest builder and its checks (`packages/core/src/delegated-worker-adapters.ts:105-150`); the runtime inferred from the command (`packages/core/src/subagents.ts:2461-2479`), recorded with each session (`packages/core/src/subagents.ts:814-821`) and compared on replay (`packages/core/src/subagents.ts:1928-1935`); the runner's default timeout (`packages/core/src/subagents.ts:410`, `packages/core/src/subagents.ts:1019-1032`); `delegatedWorkerAdapterEnvironment` (`packages/core/src/delegated-worker-adapters.ts:188-201`).
 
 </details>
 
@@ -199,7 +199,7 @@ none: args: ; stdin:
 
 <details><summary>Source</summary>
 
-Where the task goes (`packages/core/src/delegated-worker-adapters.ts:329-338`); the runner's stdin (`packages/core/src/subagents.ts:1089`); the CLI passes an empty stdin for `args` and `none` (`packages/cli/src/delegated-work-mailbox-worker-helpers.ts:154`).
+Where the task goes (`packages/core/src/delegated-worker-adapters.ts:329-338`); the runner's stdin (`packages/core/src/subagents.ts:1033`); the CLI passes an empty stdin for `args` and `none` (`packages/cli/src/delegated-work-mailbox-worker-helpers.ts:154`).
 
 </details>
 
@@ -342,7 +342,7 @@ fractional patch limit: patchMaxFiles must be a positive integer.
 
 <details><summary>Source</summary>
 
-The code-worker defaults and the metadata keys (`packages/code-worker-adapter/src/index.ts:261-286`); the id, the fingerprint and the core defaults (`packages/core/src/delegated-worker-adapters.ts:105-150`); the runtime inferred from the command's base name (`packages/core/src/subagents.ts:2517-2535`) and passed to the profile (`packages/core/src/delegated-worker-adapters.ts:155-161`); the role and capability checks (`packages/core/src/delegated-worker-adapters.ts:407-461`); where the descriptions are recorded (`packages/core/src/delegated-worker-adapters.ts:172-184`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:260-264`); `memoryScope` on the profile and the session record (`packages/core/src/delegated-worker-adapters.ts:171`, `packages/core/src/subagents.ts:883`) and in the replay comparison (`packages/core/src/subagents.ts:2016`).
+The code-worker defaults and the metadata keys (`packages/code-worker-adapter/src/index.ts:261-286`); the id, the fingerprint and the core defaults (`packages/core/src/delegated-worker-adapters.ts:105-150`); the runtime inferred from the command's base name (`packages/core/src/subagents.ts:2461-2479`) and passed to the profile (`packages/core/src/delegated-worker-adapters.ts:155-161`); the role and capability checks (`packages/core/src/delegated-worker-adapters.ts:407-461`); where the descriptions are recorded (`packages/core/src/delegated-worker-adapters.ts:172-184`, `packages/cli/src/delegated-work-code-worker-admit-command.ts:260-264`); `memoryScope` on the profile and the session record (`packages/core/src/delegated-worker-adapters.ts:171`, `packages/core/src/subagents.ts:827`) and in the replay comparison (`packages/core/src/subagents.ts:1960`).
 
 </details>
 
@@ -998,7 +998,7 @@ trimmed: 10 evidence protocols, 1 release gates
 
 <details><summary>Source</summary>
 
-`createOmegaTerminalWorkerProfile` and its defaults (`packages/code-worker-adapter/src/index.ts:288-445`); the profile in `omega code-worker chat` (`packages/cli/src/code-worker-chat-setup.ts:27-33`, `packages/cli/src/code-worker-chat-runtime.ts:1595-1604`, `packages/cli/src/code-worker-chat-run-receipt.ts:153-159`); how a worker-runtime session uses the event prefixes and the control file variable (`packages/core/src/worker-runtimes.ts:345-366`), and writes no control file when `supportsControlFile` is `false` (`packages/core/src/worker-runtimes.ts:572-590`); the contract's fields (`packages/core/src/worker-runtimes.ts:304-331`).
+`createOmegaTerminalWorkerProfile` and its defaults (`packages/code-worker-adapter/src/index.ts:288-445`); the profile in `omega code-worker chat` (`packages/cli/src/code-worker-chat-setup.ts:28-34`, `packages/cli/src/code-worker-chat-runtime.ts:1595-1604`, `packages/cli/src/code-worker-chat-run-receipt.ts:153-159`); how a worker-runtime session uses the event prefixes and the control file variable (`packages/core/src/worker-runtimes.ts:345-366`), and writes no control file when `supportsControlFile` is `false` (`packages/core/src/worker-runtimes.ts:572-590`); the contract's fields (`packages/core/src/worker-runtimes.ts:304-331`).
 
 </details>
 

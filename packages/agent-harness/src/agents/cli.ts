@@ -107,8 +107,8 @@ async function promptWrite(request: Parameters<OmegaAgentApprovalHandler>[0], co
   }
   const terminal = createInterface({ input: process.stdin, output: process.stderr });
   try {
-    // JSON escapes control characters before showing untrusted model-supplied arguments.
-    const answer = await terminal.question(`Approve ${request.toolName} ${JSON.stringify(request.arguments)}? [y/N] `, { signal: context.signal });
+    // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
+    const answer = await terminal.question(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `, { signal: context.signal });
     return answer.trim().toLowerCase() === "y";
   } finally { terminal.close(); }
 }
@@ -271,4 +271,10 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       return result.status === "completed" ? 0 : result.status === "canceled" ? 130 : 1;
     } finally { process.off("SIGINT", cancel); process.off("SIGTERM", cancel); await handle.close(); }
   } catch (error) { process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`); return 2; }
+}
+
+/** JSON for a terminal question: C1 controls, text-direction controls and characters a terminal draws as nothing are JSON-escaped too. */
+function terminalJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, (character) =>
+    character.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
 }

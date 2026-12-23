@@ -167,7 +167,9 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // carries no memory block.
 // Re-recorded (was 08f80ceb) once the chat got `create_visualization` and names video transcripts among the tools it
 // loads on demand, which cuts the end of that list to a count. Nothing else in the requests changed; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "fd4cfdad7ad227843d77f16c67d8da57a51a1c5e50d03eaa12b70005a733cbc4";
+// Re-recorded (was fd4cfdad) once the instruction on protected paths names the variants of `.env`. With the earlier
+// sentence put back the requests hash to fd4cfdad; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "d4d1f457350c9a47b2282b8728788e4b74d82f36f65118894b0aacf429c2dbbc";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's
