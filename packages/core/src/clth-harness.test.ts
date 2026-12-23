@@ -905,6 +905,36 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(out.content).toContain("Verified end-to-end");
   });
 
+  it("sends the pacing cap only to a route that takes an output cap, and never drops a cap the caller set", async () => {
+    const sentCap = async (honorsMaxOutputTokens: boolean | undefined, callerCap?: number): Promise<number | undefined> => {
+      let sent: ModelRequest | undefined;
+      const provider: ModelProvider = {
+        id: "paced",
+        supports: ["text"],
+        ...(honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens } : {}),
+        async generate(request) {
+          sent = request;
+          return { content: "done" };
+        }
+      };
+      const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: new ToolRegistry(), trace: new InMemoryTraceSink() });
+      await runtime.run(
+        { id: "solver", name: "Solver", instructions: "Solve.", model: "paced" },
+        { input: "hi" },
+        {
+          pidBudgetController: new PidBudgetController({ headlessAutonomous: true }),
+          ...(callerCap !== undefined ? { modelSettings: { maxOutputTokens: callerCap } } : {})
+        }
+      );
+      expect(sent).toBeDefined();
+      return sent?.maxOutputTokens;
+    };
+    expect(await sentCap(false)).toBeUndefined();
+    expect(await sentCap(false, 900)).toBe(900);
+    expect(await sentCap(true)).toBe(65_536);
+    expect(await sentCap(undefined)).toBe(65_536);
+  });
+
   it("skips final verification nudge when agent already ran a passing substantive verification command after its final edit", async () => {
     const ws = makeTempDir("omega-clth34-already-verified-");
     const sandbox = new LocalSandbox(ws);
