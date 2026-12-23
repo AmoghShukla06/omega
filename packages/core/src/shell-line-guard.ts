@@ -587,8 +587,15 @@ class ShellLineWalk implements ShellProgramHost {
 
   /** The line with a blank for each word remembered so. */
   unmentionedText(text: string): string {
-    for (const [start, end] of this.mentioned) text = text.slice(0, start) + " ".repeat(end - start) + text.slice(end);
-    return text;
+    const pieces: string[] = [];
+    let at = 0;
+    for (const [start, end] of [...this.mentioned].sort((a, b) => a[0] - b[0])) {
+      if (end <= at) continue;
+      const from = Math.max(start, at);
+      pieces.push(text.slice(at, from), " ".repeat(end - from));
+      at = end;
+    }
+    return pieces.join("") + text.slice(at);
   }
 
   /** Names the line defines as functions (`f() …`, `function f …`), anywhere in it. */

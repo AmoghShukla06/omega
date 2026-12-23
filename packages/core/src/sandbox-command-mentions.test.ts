@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
+import { guardShellCommand } from "./shell-line-guard.js";
 
 let root: string;
 let sandbox: LocalSandbox;
@@ -217,4 +218,16 @@ describe("a protected name that a command only prints, lists or searches for", (
         for (const text of [`${mention}; ${read}`, `${read}; ${mention}`, `${mention} && ${read}`])
           expect(await line(text), text).toBe("refused");
   });
+});
+
+describe("a long line of words that are only text", () => {
+  it("is blanked word for word, in time that grows with its length", async () => {
+    const words = Array.from({ length: 90_000 }, (_unused, index) => `w${index}`);
+    const report = await guardShellCommand(
+      ["bash", "-c", `echo ${words.join(" ")} pkg/.env; cat notes.md`],
+      { root, cwd: root, env: {}, denylist: [], deniedProgram: () => false },
+    );
+    const blank = " ".repeat([...words, "pkg/.env"].join(" ").length);
+    expect(report.unmentioned[2] === `echo ${blank}; cat notes.md`).toBe(true);
+  }, 20_000);
 });
