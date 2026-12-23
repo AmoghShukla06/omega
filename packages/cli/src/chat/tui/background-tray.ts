@@ -79,7 +79,7 @@ export function trayEntriesFromProcesses(
         since: startedAt(p.startedAt, now),
         status: p.status,
       });
-    } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined)) {
+    } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined || p.reportsEnd === true)) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
