@@ -252,3 +252,51 @@ describe("the trust card of a folder whose path does not fit the window", () => 
     expect(approved()).toEqual(shown);
   }, 20_000);
 });
+
+describe("the trust card in a window of nine to twelve rows", () => {
+  it.each([
+    [24, 9],
+    [24, 10],
+    [30, 12],
+    [40, 12],
+  ] as const)(
+    "at %sx%s the title, the folder's name, the risk and both choices are on the screen",
+    async (columns, rows) => {
+      const { window, keys } = await openCard(columns, rows, ["plain"]);
+      for (const choice of ["Selected: run reduced", "Selected: trust this di"]) {
+        const screen = window.screen().join("\n");
+        expect(screen).toContain("Directory trust check");
+        expect(packed(window.screen())).toMatch(/\/plain/u);
+        expect(screen).toContain("Files here can steer");
+        expect(screen).toContain("Trust · Run reduced");
+        expect(screen).toContain(choice);
+        expect(screen).toContain("Enter confirm");
+        await keys.press(UP);
+      }
+    },
+    20_000,
+  );
+
+  it("typed text leaves the title, the folder's name and the choices on the screen", async () => {
+    const { window, keys } = await openCard(24, 10, ["plain"]);
+    await keys.press("hello");
+    const screen = window.screen().join("\n");
+    expect(screen).toContain("Directory trust check");
+    expect(packed(window.screen())).toMatch(/\/plain/u);
+    expect(screen).toContain("Trust · Run reduced");
+    expect(screen).toContain("Selected: run reduced");
+    expect(screen).toContain("Enter paused");
+  }, 20_000);
+
+  it("Remember has a row as soon as it is on", async () => {
+    const { window, keys } = await openCard(24, 9, ["plain"]);
+    expect(window.screen().join("\n")).not.toContain("Remember");
+    await pause(700); // a key counts as a shortcut only once the card has been on the screen for 600 ms
+    await keys.press(UP);
+    await keys.press(" ");
+    const screen = window.screen().join("\n");
+    expect(screen).toContain("Remember: on");
+    expect(screen).toContain("Directory trust check");
+    expect(packed(window.screen())).toMatch(/\/plain/u);
+  }, 20_000);
+});
