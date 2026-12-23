@@ -16,7 +16,7 @@ import {
   vendorForBackend
 } from "./connect/backend.js";
 import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
-import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
+import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText, looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
@@ -304,8 +304,19 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
 
   try {
-    const which = namedVendor ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
-    const chosenRaw = which.trim();
+    let chosenRaw = namedVendor ?? "";
+    if (namedVendor === undefined) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const answer = (await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: ")).trim();
+        if (looksLikePastedCredential(answer)) {
+          writeOut(io, "That looks like an API key — choose a provider name first (the next prompt hides your key).\n");
+          chosenRaw = "";
+          continue;
+        }
+        chosenRaw = answer;
+        break;
+      }
+    }
     if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
       writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
       return 0;
@@ -318,7 +329,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
     const vendor = vendorForBackend(vendorToken);
     if (vendor === undefined) {
-      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. claude-code, anthropic, openai, xai, opencode, google, ollama) or type "skip".\n`;
+      const msg = "Unknown vendor. Choose a supported vendor (e.g. claude-code, anthropic, openai, xai, opencode, google, ollama) or type \"skip\".\n";
       (io.stderr ?? io.stdout).write(msg);
       return 2;
     }
@@ -374,8 +385,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       env
     });
     // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
-    const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
-    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n${verification.status === "unsupported" && verification.note !== undefined ? `${verification.note}\n` : ""}`);
+    const verifyTag = verification.status === "offline"
+      ? ` (could not verify — offline: ${verification.reason})`
+      : verification.status === "unsupported"
+        ? ` (saved unverified — ${verification.reason})`
+        : "";
+    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
     if (!defaultUpdated && !makeDefault) {
       writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
     }

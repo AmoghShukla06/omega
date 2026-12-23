@@ -240,3 +240,54 @@ describe("redactPreview: one partial disclosure of a secret, never another", () 
     expect(output.split("9xyz").length - 1).toBe(3);
   });
 });
+
+// Declared last so the lines above keep their numbers (docs cite them).
+describe("OmegaConnectStore.removeUnusedClaudeToken: a compare-and-remove of the anthropic OAuth entry", () => {
+  const TOKEN = ["sk", "ant", "oat01", "STOREtoken5151"].join("-");
+  let dir: string;
+  let store: OmegaConnectStore;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-connect-remove-token-"));
+    store = new OmegaConnectStore({ dir });
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function seed(authMode: "oauth" | "apiKey"): Promise<string> {
+    await store.acknowledgeTos("2026-12-22T00:00:00Z");
+    await store.setCredential({ vendor: "openai", authMode: "apiKey", secret: new RedactedSecret("sk-openai-KEPTkey", "openai-apiKey"), source: "manual" });
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode,
+      secret: new RedactedSecret(TOKEN, `anthropic-${authMode}`),
+      ...(authMode === "oauth" ? { refreshToken: new RedactedSecret("sk-ant-ort01-STOREREFRESH", "anthropic-refresh") } : {}),
+      source: authMode === "oauth" ? "login" : "manual"
+    });
+    return await readFile(store.file, "utf8");
+  }
+
+  it("removes the matching OAuth entry, with its refresh token, and keeps every other entry as written", async () => {
+    const before = JSON.parse(await seed("oauth")) as { credentials: Record<string, unknown> };
+    expect(await store.removeUnusedClaudeToken(new RedactedSecret(TOKEN, "anthropic-oauth"))).toBe(true);
+    const after = await readFile(store.file, "utf8");
+    delete before.credentials.anthropic;
+    expect(JSON.parse(after)).toEqual(before);
+    expect(after).not.toContain("STOREREFRESH");
+    expect((await store.load()).credentials.openai?.secret.reveal()).toBe("sk-openai-KEPTkey");
+  });
+
+  it("removes nothing when the stored token differs or the entry is an API key", async () => {
+    const oauth = await seed("oauth");
+    expect(await store.removeUnusedClaudeToken(new RedactedSecret(`${TOKEN}-other`, "anthropic-oauth"))).toBe(false);
+    expect(await readFile(store.file, "utf8")).toBe(oauth);
+    const key = await seed("apiKey");
+    expect(await store.removeUnusedClaudeToken(new RedactedSecret(TOKEN, "anthropic-apiKey"))).toBe(false);
+    expect(await readFile(store.file, "utf8")).toBe(key);
+  });
+
+  it("returns false without creating the file when connect.json is absent", async () => {
+    expect(await store.removeUnusedClaudeToken(new RedactedSecret(TOKEN, "anthropic-oauth"))).toBe(false);
+    await expect(readFile(store.file, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});

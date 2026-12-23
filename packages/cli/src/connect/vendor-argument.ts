@@ -28,7 +28,38 @@ export type VendorArgument =
  * that happens to spell a vendor alias (`--key claude-…`) would select the vendor it spells.
  * Keep in sync with the flags `auth-command.ts` reads via `valueAfter`.
  */
-export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id", "--account"];
+export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--provider", "--model", "--enterprise-url", "--client-id", "--account"];
+
+/** Subcommands of `omega auth` that operators occasionally type after `omega login`. */
+const AUTH_SUBCOMMAND_HINTS: Readonly<Record<string, string>> = {
+  status: "omega auth status",
+  logout: "omega auth logout",
+  list: "omega auth list",
+  providers: "omega auth providers",
+  switch: "omega auth switch",
+  remove: "omega auth remove",
+  refresh: "omega auth refresh"
+};
+
+/**
+ * Whether interactive menu input looks like a pasted API key or token (known key prefixes,
+ * long hex strings, UUIDs, or high-entropy mixed tokens) rather than a menu selection or provider name.
+ */
+export function looksLikePastedCredential(input: string): boolean {
+  const value = input.trim();
+  if (value.length < 16) return false;
+  if (/^(?:sk-|pk-|rk_|sk_(?:live|test)_|whsec_|gh[pousr]_|glpat-|hf_|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-|eyJ[A-Za-z0-9_-]{8,}\.)/i.test(value)) {
+    return true;
+  }
+  if (/^(?:Bearer|Basic)\s+\S{10,}/i.test(value)) return true;
+  if (/^[0-9a-f]{24,}$/i.test(value)) return true;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return true;
+  if (/^[A-Za-z0-9]{16,}$/.test(value) && /[0-9]/.test(value) && /[A-Za-z]/.test(value)) return true;
+  if (value.length >= 20 && /^[A-Za-z0-9._:/+=-]+$/.test(value) && /[0-9]/.test(value) && /[A-Za-z]/.test(value)) {
+    return true;
+  }
+  return false;
+}
 
 /** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
 export function knownVendorTokens(env: NodeJS.ProcessEnv = process.env): readonly string[] {
@@ -71,9 +102,10 @@ export function resolveVendorArgument(
       index += 1; // the next token is this flag's value, never a vendor
       continue;
     }
-    if (token.startsWith("--provider=")) {
-      // `--provider=<name>` names the vendor as `--provider <name>` does: never ignored.
-      const value = token.slice("--provider=".length);
+    if (token.startsWith("--provider=") || token.startsWith("--vendor=")) {
+      // `--provider=<name>` / `--vendor=<name>` names the vendor as `--provider <name>` / `--vendor <name>` does: never ignored.
+      const value = token.slice(token.indexOf("=") + 1).trim();
+      if (value.length === 0) return { kind: "unknown", token: "" };
       const vendor = resolveName(value);
       return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
     }
@@ -106,17 +138,24 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
   const known = [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
   const closest = closestProviderNames(token, known);
   const shown = shownProviderName(token, known);
+  const subcommandHint = command === "login" ? AUTH_SUBCOMMAND_HINTS[token.trim().toLowerCase()] : undefined;
+  const exampleLine = command === "auth logout"
+    ? "Example: omega auth logout openai  (or omega auth logout --all; for custom providers, run omega providers remove <id>)\n"
+    : `Example: omega ${command} anthropic --api-key  (prompts for the key without putting it on the command line; for a custom endpoint, run omega providers add --openai-compatible <url> --key-stdin)\n`;
   return (
     `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
+    (subcommandHint !== undefined ? `Did you mean \`${subcommandHint}\`?\n` : "") +
     (closest.length > 0 ? `Closest: ${closest.join(", ")}.\n` : "") +
     `Supported vendors: ${ids.join(" · ")}\n` +
-    `Example: omega ${command} anthropic --api-key --key <value>\n`
+    exampleLine
   );
 }
 
-/** How a refusal names where `args`' vendor came from: `--provider` when that flag is given, else `vendor`. */
+/** How a refusal names where `args`' vendor came from: `--provider` / `--vendor` when given, else `vendor`. */
 export function vendorNameFlag(args: readonly string[]): string {
-  return args.some((token) => token === "--provider" || token.startsWith("--provider=")) ? "--provider" : "vendor";
+  if (args.some((token) => token === "--provider" || token.startsWith("--provider="))) return "--provider";
+  if (args.some((token) => token === "--vendor" || token.startsWith("--vendor="))) return "--vendor";
+  return "vendor";
 }
 
 /**

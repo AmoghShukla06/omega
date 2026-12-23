@@ -128,6 +128,8 @@ function readyFirst<T>(items: readonly T[], until: (item: T) => number, now: num
 export interface QuotaAccountFallbackOptions {
   readonly candidates: readonly QuotaAccountProvider[];
   readonly markExhausted: (accountId: string, until: number) => void | Promise<void>;
+  /** Optional live check before sending on an account; returns false when the account was removed or rotated. */
+  readonly verifyCredential?: (accountId: string) => boolean | Promise<boolean>;
 }
 
 /** One account of the chain. `cooldown` is shared by every rebuild of the chain around its physical providers. */
@@ -155,15 +157,17 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
       provider,
     })),
     options.markExhausted,
+    options.verifyCredential,
   );
 }
 
 function accountChain(
   accounts: readonly ChainAccount[],
   markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
 ): ModelProvider {
   const primary = accounts[0]!.provider;
-  const chain = (): ModelProvider => requestChain(accounts, markExhausted);
+  const chain = (): ModelProvider => requestChain(accounts, markExhausted, verifyCredential);
   const composite: ModelProvider = {
     id: primary.id,
     get supports() {
@@ -187,6 +191,7 @@ function accountChain(
       accountChain(
         accounts.map((account) => ({ ...account, provider: map(account.provider) })),
         markExhausted,
+        verifyCredential,
       ),
     async generate(request) {
       try {
@@ -215,9 +220,10 @@ function accountChain(
 function requestChain(
   accounts: readonly ChainAccount[],
   markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
 ): ModelProvider {
   const members = readyFirst(accounts, (account) => account.cooldown.until, Date.now()).map(
-    (account) => ({ account, provider: chainMember(account) }),
+    (account) => ({ account, provider: chainMember(account, verifyCredential) }),
   );
   return withModelFallbacks(
     members[0]!.provider,
@@ -237,7 +243,17 @@ function requestChain(
   );
 }
 
-function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProvider {
+function chainMember(
+  { accountId, cooldown, provider }: ChainAccount,
+  verifyCredential?: QuotaAccountFallbackOptions["verifyCredential"],
+): ModelProvider {
+  const ensureCredentialCurrent = async (): Promise<void> => {
+    if (verifyCredential !== undefined && !(await verifyCredential(accountId))) {
+      throw new Error(
+        "Credentials for this account were removed or changed during the turn. Run /login or retry.",
+      );
+    }
+  };
   return {
     id: `${provider.id}\u001f${accountId}`,
     supports: provider.supports,
@@ -246,6 +262,7 @@ function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProv
       : {}),
     ...modelProviderDeclaration(provider),
     async generate(request) {
+      await ensureCredentialCurrent();
       const response = await provider.generate(request);
       cooldown.until = 0;
       return response;
@@ -253,6 +270,7 @@ function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProv
     ...(provider.stream !== undefined
       ? {
           async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
+            await ensureCredentialCurrent();
             yield* provider.stream!(request);
             cooldown.until = 0;
           },

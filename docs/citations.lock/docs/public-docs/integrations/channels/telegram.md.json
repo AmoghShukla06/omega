@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/channels/telegram.md": {
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-151": [{ "text": "test(\"the operator is answered, the stranger is ignored, and SIGTERM stops the bot cleanly\", async () => {", "sha": "021521022513" }],
-      "packages/cli/src/chat/backend-resolution.ts:345-449": [{ "text": "}", "sha": "b11d944c3307" }],
+      "packages/cli/src/chat/backend-resolution.ts:349-454": [{ "text": "}", "sha": "3e4009b60554" }],
       "packages/cli/src/gateway/chat-turn.ts:72": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/gateway-command.ts:113-141": [{ "text": "// The LOCAL brain: one chat session per conversation (a DM by chat id, a group message by chat and sender),", "sha": "6081bb9977d8" }],
       "packages/cli/src/gateway/gateway-command.ts:149-170": [{ "text": "// The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.", "sha": "84120b93ddae" }],
