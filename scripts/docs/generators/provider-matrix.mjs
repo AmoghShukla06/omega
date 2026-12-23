@@ -352,12 +352,15 @@ function renderRegistryModels(core) {
   return ["<!-- table: matrix -->", ...table(["Model", "Provider", ...CAPABILITY_KEYS.map(([, title]) => title), "Context tokens", "Output tokens", "Price in / out"], rows)];
 }
 
+/** The settings that complete the two catalog addresses with a part to fill in, so their prefixes are probed as a user with one builds them. */
+const CLI_CATALOG_PROBE_ENV = { AZURE_OPENAI_ENDPOINT: "https://probe.example", SNOWFLAKE_ACCOUNT: "probe" };
+
 function renderCliCatalog(core) {
   const rows = [];
   for (const provider of core.BUILTIN_PROVIDERS) {
     let prefix = "no";
     try {
-      core.createProviderFromModel(`${provider.id}:probe-model`, { env: {}, fetch: async () => new Response("", { status: 599 }) });
+      core.createProviderFromModel(`${provider.id}:probe-model`, { env: CLI_CATALOG_PROBE_ENV, fetch: async () => new Response("", { status: 599 }) });
       prefix = "yes";
     } catch {
       prefix = "no";
