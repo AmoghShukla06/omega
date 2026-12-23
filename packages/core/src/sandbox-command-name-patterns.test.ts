@@ -372,3 +372,18 @@ it("a pattern of many wildcards is checked at once", async () => {
   expect(await outcome(`find . -name '${"*?".repeat(12)}zz${"*?".repeat(12)}'`)).toBe("runs");
   expect(performance.now() - started).toBeLessThan(5_000);
 }, 60_000);
+
+it.each([
+  ["find .", (index: number) => ` -o -name 'part${index}*'`],
+  ["find . -type f", (index: number) => ` ! -name 'part${index}*'`],
+  ["rg KEY", (index: number) => ` -g 'part${index}*'`],
+])(
+  "a long list of patterns that match no protected name runs: %s",
+  async (start, each) => {
+    const started = performance.now();
+    const list = Array.from({ length: 11_000 }, (_, index) => each(index)).join("");
+    expect(await outcome(`${start}${list}`)).toBe("runs");
+    expect(performance.now() - started).toBeLessThan(20_000);
+  },
+  90_000,
+);

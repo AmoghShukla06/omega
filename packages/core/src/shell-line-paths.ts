@@ -412,6 +412,8 @@ const isNot = (word: string | undefined): boolean => word === "!" || word === "-
 const isOr = (word: string | undefined): boolean => word === "-o" || word === "-or";
 /** What `find` does with a file: without one of these it prints every file for which the whole expression is true. */
 const FIND_ACTS = /^-(?:f?print0?|f?printf|f?ls|exec|execdir|ok|okdir|delete)$/;
+/** How many tests of one command are read for {@link findLeavesOut}; each reads the whole expression. Past it a test counts as reading. */
+const MAX_FIND_TESTS = 256;
 const FIND_RUNS = /^-(?:exec|ok)(?:dir)?$/;
 
 /** The words of a `find` expression, without those of the commands it runs (`-exec grep -o … ;`). */
@@ -472,11 +474,15 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
   const out = new Set<ShellFieldInfo>();
   const words = findExpression(fields.map((field) => field.literal));
   const zip = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "zip");
+  const prunes = words.includes("-prune");
+  let tests = 0;
   for (let i = 0; i < fields.length; i += 1) {
     const word = fields[i]!.literal;
     const next = fields[i + 1];
     if (word === undefined) continue;
-    if (FIND_NAME_TESTS.has(word) && next !== undefined) { if (findLeavesOut(words, i)) out.add(next); }
+    if (FIND_NAME_TESTS.has(word) && next !== undefined) {
+      if ((prunes || isNot(words[i - 1])) && (tests += 1) <= MAX_FIND_TESTS && findLeavesOut(words, i)) out.add(next);
+    }
     else if (EXCLUDE_ATTACHED.test(word)) out.add(fields[i]!);
     else if (EXCLUDE_OPTION.test(word) && next !== undefined) out.add(next);
     else if (zip && (word === "-x" || word === "--exclude")) {
@@ -565,7 +571,10 @@ function patternReach(pattern: string, names: readonly string[]): { readonly pla
     if (first === -1) { places.add(text); continue; }
     const [start, wildcard] = parts[first]!.split(/([*?[])/, 2);
     // `.env.*` starts with `.env`; `secrets.*key` and `secrets?` are mostly text to search for.
-    const reached = new Set([start!.startsWith(".") ? start!.replace(/\.$/, "") : wildcard === "*" ? start! : ""]);
+    const begins = start!.startsWith(".") ? start!.replace(/\.$/, "") : wildcard === "*" ? start! : "";
+    // Without a folder before it, the beginning counts only when it is a protected name.
+    const counts = first > 0 || names.some((name) => path.basename(name).toLowerCase() === begins.toLowerCase());
+    const reached = new Set(counts ? [begins] : []);
     for (const [index, part] of parts.entries()) {
       if (index < first) continue;
       const last = index === parts.length - 1;
