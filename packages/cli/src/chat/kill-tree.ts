@@ -369,7 +369,7 @@ export function withKilledProcesses(salvageNote: string, killedProcesses: number
  */
 export function killOwnGroupChildrenNow(
   rootPid: number = process.pid,
-  io: Pick<KillTreeIo, "listProcessTable" | "kill"> = {},
+  io: Pick<KillTreeIo, "kill"> & { readonly listProcessTable?: () => readonly PsProcessRow[] } = {},
 ): void {
   const rows = [...(io.listProcessTable ?? readProcessTable)()];
   const kill = io.kill ?? defaultKill;
