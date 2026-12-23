@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadChatConfig } from "../chat/config.js";
+import { loadChatConfig, loadChatConfigWithDiagnostics, resolveChatProfileEnvironment } from "../chat/config.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorReport } from "./doctor-command.js";
@@ -109,6 +109,28 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
     expect(rows.find((row) => row.id === "chat-config")?.status).toBe("fail");
     expect(rows.find((row) => row.id === "chat-backend")).toMatchObject({ status: "warn", configSources: { model: userPath } });
     expect(readFileSync(projectPath, "utf8")).toBe(raw);
+  });
+
+  it("reads the files as the chat does: a model that is too long is not the project's, and every warning is listed", () => {
+    writeConfig(userPath, { chat: { backend: "openai", model: "mine", learning: false, preactionDeny: true, tokenBudget: 1000 } });
+    writeConfig(projectPath, { model: "m".repeat(3_000), learning: true, preactionDeny: false, tokenBudget: 9000 });
+    const { diagnostics } = loadChatConfigWithDiagnostics(workspace, env, { migrate: false });
+    expect(diagnostics.map((warning) => warning.path)).toEqual(["model", "preactionDeny", "learning", "tokenBudget"]);
+    const rows = collectDoctorChecks(env, workspace).results;
+    expect(rows.find((row) => row.id === "chat-backend")).toMatchObject({ configSources: { backend: userPath, model: userPath } });
+    const project = rows.find((row) => row.id === "chat-config")!;
+    expect(project.status).toBe("warn");
+    for (const { message } of diagnostics) expect(project.measured).toContain(message);
+    expect(rows.find((row) => row.id === "user-config")).toMatchObject({ status: "ok", measured: "parses" });
+  });
+
+  it.each(["chat.config.json", "config.json"])("lists a project profile the chat does not use (.omega/%s)", (name) => {
+    writeConfig(path.join(workspace, ".omega", name), { profile: "x" });
+    const { diagnostics } = resolveChatProfileEnvironment(workspace, env);
+    expect(diagnostics).toHaveLength(1);
+    expect(collectDoctorChecks(env, workspace).results.find((row) => row.id === "chat-config")).toMatchObject({
+      status: "warn", measured: diagnostics[0]!.message
+    });
   });
 
   it("diagnoses an inherited unknown backend and names its user source", () => {

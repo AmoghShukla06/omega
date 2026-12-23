@@ -663,6 +663,32 @@ export function loadChatConfigWithDiagnostics(
       // swallow — durability of the version stamp is optional; the live config still loads
     }
   }
+  const merged = readChatConfigScopes(workspaceRoot, env);
+  // Only the effective user-scope MCP configuration, after the project trust
+  // floor. Admit before returning even a disabled/unavailable server's values.
+  // Do not filter invalid types: the registry must refuse them, not silently
+  // let startup continue with an unprotected credential.
+  for (const server of merged.config.mcpServers ?? []) {
+    for (const [name, value] of Object.entries(server.env ?? {})) {
+      if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
+        try { registerHeldSecretValues([value]); } catch (error) {
+          markMcpCredentialAdmissionError(error);
+          throw error;
+        }
+      }
+    }
+  }
+  return { config: merged.config, diagnostics: merged.diagnostics };
+}
+
+/**
+ * The user and the project chat config as the chat uses them, their merge, and the warnings about them. Writes nothing.
+ * The chat, `omega doctor` and `/debug-config` add the one about `profile` (resolveChatProfileEnvironment) to these.
+ */
+export function readChatConfigScopes(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): ChatConfigLoadResult & { readonly user: ChatConfig; readonly project: ChatConfig } {
   const userFile = userChatConfigPath(env);
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
@@ -682,21 +708,9 @@ export function loadChatConfigWithDiagnostics(
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
-  // Only the effective user-scope MCP configuration, after the project trust
-  // floor. Admit before returning even a disabled/unavailable server's values.
-  // Do not filter invalid types: the registry must refuse them, not silently
-  // let startup continue with an unprotected credential.
-  for (const server of merged.config.mcpServers ?? []) {
-    for (const [name, value] of Object.entries(server.env ?? {})) {
-      if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
-        try { registerHeldSecretValues([value]); } catch (error) {
-          markMcpCredentialAdmissionError(error);
-          throw error;
-        }
-      }
-    }
-  }
   return {
+    user,
+    project,
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics,
