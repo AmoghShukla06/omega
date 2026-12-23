@@ -1130,7 +1130,8 @@ function sameProvider(name: string, providerId: string): boolean {
 }
 /** `id` without the name of `providerId` in front (`together/meta-llama/x` on together is `meta-llama/x`). */
 function withoutProviderName(id: string, providerId: string): string {
-  const named = /^\s*([^*/:]+)[/:]/u.exec(id);
+  // The name starts with a character that is not a space, so a long run of spaces is read once.
+  const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
   return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
 }
 /** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */

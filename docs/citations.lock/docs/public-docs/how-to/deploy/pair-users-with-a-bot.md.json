@@ -7,7 +7,7 @@
       "packages/cli/src/gateway/gateway-manage.ts:157-177": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
       "packages/cli/src/gateway/gateway-manage.ts:30": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\", \"unpair\"] as const;", "sha": "6f0db0f885b9" }],
       "packages/cli/src/gateway/gateway-manage.ts:34": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
-      "packages/gateway/src/fs-stores.ts:191-222": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "87de160aed20" }],
+      "packages/gateway/src/fs-stores.ts:197-228": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "87de160aed20" }],
       "packages/gateway/src/fs-stores.ts:25-28": [{ "text": "export function gatewayHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "69644db2041b" }],
       "packages/gateway/src/fs-stores.ts:56-65": [{ "text": "function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {", "sha": "7f3d06a97b66" }],
       "packages/gateway/src/gate-memory.ts:20-57": [{ "text": "/** The most unpaired senders the gate remembers at once. */", "sha": "d23e68295aef" }],
