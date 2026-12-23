@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -154,6 +155,51 @@ test("does not duplicate terminal SIGINT through the re-exec wrapper", {
     assert.equal(result.signal, null);
     assert.equal((stdout.match(/signal-count:/gu) ?? []).length, 1, `${stderr}${stdout}`);
     assert.ok(stdout.includes("signal-count:1"), `${stderr}${stdout}`);
+  } finally {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The process group already exited.
+    }
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("passes SIGUSR2 on to the Omega it started and keeps running", {
+  skip: process.platform === "win32" || !nodeSupportsEnvProxy(process.versions.node),
+}, async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "omega-launcher-proxy-usr2-"));
+  const probe = path.join(root, "usr2-probe.mjs");
+  const env = withoutUseEnvProxy({ HTTPS_PROXY: "http://127.0.0.1:9" });
+  writeFileSync(
+    probe,
+    [
+      `import ${JSON.stringify(pathToFileURL(checkNode).href)};`,
+      "let signals = 0;",
+      'process.on("SIGUSR2", () => { signals += 1; process.stdout.write(`usr2:${signals} from:${process.ppid}\\n`); });',
+      'process.on("SIGTERM", () => process.exit(0));',
+      'process.stdout.write("ready\\n");',
+      "setTimeout(() => process.exit(2), 15_000);",
+    ].join("\n"),
+  );
+  const child = spawn(process.execPath, [probe], {
+    detached: true,
+    env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const closed = new Promise((resolve) => {
+    child.on("close", (code, signal) => resolve({ code, signal }));
+  });
+  try {
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    assert.equal((await lines.next()).value, "ready");
+    // To the started process only, as `kill -USR2 <pid>` sends it. Twice: the first must not end it.
+    for (const count of [1, 2]) {
+      child.kill("SIGUSR2");
+      assert.equal((await lines.next()).value, `usr2:${count} from:${child.pid}`);
+    }
+    child.kill("SIGTERM");
+    assert.deepEqual(await closed, { code: 0, signal: null });
   } finally {
     try {
       process.kill(-child.pid, "SIGKILL");

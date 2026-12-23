@@ -171,7 +171,8 @@ if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
   // this one tells the updater so (src/update/package-manager-update.ts).
   try { if (sessionMarkerMade) fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
   const handlers = new Map();
-  for (const signal of ['SIGTERM', 'SIGHUP']) {
+  // SIGUSR2 asks a running omega web for a new login address. Windows has no SIGUSR2.
+  for (const signal of ['SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? [] : ['SIGUSR2'])]) {
     const handler = () => child.kill(signal);
     handlers.set(signal, handler);
     process.on(signal, handler);

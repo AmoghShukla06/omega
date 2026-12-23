@@ -2,7 +2,12 @@ import { spawn } from "node:child_process";
 
 /** Node releases whose global fetch honors NODE_USE_ENV_PROXY. */
 const PROXY_VARIABLES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
-const FORWARDED_SIGNALS = ["SIGTERM", "SIGHUP"];
+// SIGUSR2 asks a running `omega web` for a new login address (src/web-launch-address.ts). Windows has no SIGUSR2.
+const FORWARDED_SIGNALS = [
+  "SIGTERM",
+  "SIGHUP",
+  ...(process.platform === "win32" ? [] : ["SIGUSR2"]),
+];
 const GROUP_DELIVERED_SIGNALS = ["SIGINT", "SIGQUIT"];
 
 export function nodeSupportsEnvProxy(version = process.versions.node) {
