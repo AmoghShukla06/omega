@@ -1588,21 +1588,27 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(secretFlagErr.text()).not.toContain(secretVal);
     expect(secretFlagErr.text()).toContain("(not shown)");
 
-    // Configured OAuth provider flags from config.json route to auth logout.
+    // Configured OAuth provider flags from providers.json route to auth logout.
     writeFileSync(
-      path.join(home, "config.json"),
+      path.join(home, "providers.json"),
       JSON.stringify({
-        oauthProviders: {
+        version: 1,
+        providers: {
           "corp-sso": {
             label: "Corp SSO",
-            authorizeUrl: "https://sso.example.com/authorize",
-            tokenUrl: "https://sso.example.com/token",
-            clientId: "corp-client",
+            oauth: {
+              authorizeUrl: "https://sso.example.com/authorize",
+              tokenUrl: "https://sso.example.com/token",
+              clientId: "corp-client",
+            },
           },
         },
       }),
       { mode: 0o600 },
     );
     expect(shouldRouteLogoutToAuth(["--corp-sso"], gwEnv)).toBe(true);
+    // A dash-prefixed word after `--` is not a vendor and stays on gateway logout.
+    expect(shouldRouteLogoutToAuth(["--", "--quiet"], gwEnv)).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--", "openai"], gwEnv)).toBe(true);
   });
 });

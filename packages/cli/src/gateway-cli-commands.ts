@@ -349,6 +349,9 @@ export function shouldRouteLogoutToAuth(
       }
       continue;
     }
+    if (afterDoubleDash && trimmed.startsWith("-")) {
+      continue;
+    }
     if (trimmed.toLowerCase() !== "gateway") {
       return true;
     }
