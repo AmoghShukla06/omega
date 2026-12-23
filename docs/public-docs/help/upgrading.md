@@ -1259,7 +1259,7 @@ The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core
 
 <details><summary>Source</summary>
 
-Under `--confine-shell off`, `omega web` refuses a command that names a home credential directory (`packages/cli/src/surface-shell-confinement.test.ts:152-166`), and a script that command starts still reads it (`packages/cli/src/surface-shell-confinement.test.ts:137-147`). On macOS the kernel denies that script's read under `auto` (the same case) and under `required` (`packages/cli/src/surface-shell-confinement.test.ts:170-179`); on Linux `auto` confines nothing (`packages/core/src/sandbox-shell-confinement.test.ts:88-98`).
+Under `--confine-shell off`, `omega web` refuses a command that names a home credential directory (`packages/cli/src/surface-shell-confinement.test.ts:152-166`), and a script that command starts still reads it (`packages/cli/src/surface-shell-confinement.test.ts:137-147`). On macOS the kernel denies that script's read under `auto` (the same case) and under `required` (`packages/cli/src/surface-shell-confinement.test.ts:170-179`); on Linux `auto` confines nothing (`packages/core/src/sandbox-shell-confinement.test.ts:89-99`).
 
 </details>
 

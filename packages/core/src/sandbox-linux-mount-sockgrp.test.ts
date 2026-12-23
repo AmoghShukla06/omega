@@ -92,15 +92,15 @@ async function stub(name: string, body: string): Promise<string> {
   return file;
 }
 /** Runs the setup script as `unshare` would after making the namespaces, with stub mount/setpriv (both log) and a stand-in mountinfo. */
-async function runScript(thePlan: Loose, mountinfoPaths: string[]): Promise<{ status: number | null; stdout: string; stderr: string; calls: string[] }> {
+async function runScript(thePlan: Loose, mountinfoPaths: string[], tools: { stat?: string; beforeSetpriv?: string } = {}): Promise<{ status: number | null; stdout: string; stderr: string; calls: string[] }> {
   const dir = await scratch("omega-sockgrp-run-");
   const log = path.join(dir, "calls.log");
   await writeFile(log, "");
   const mountinfo = path.join(dir, "mountinfo");
   writeFileSync(mountinfo, [...mountinfoPaths, "/proc"].map((entry) => `36 25 0:30 / ${entry} ro,relatime - tmpfs tmpfs rw`).join("\n") + "\n");
   const stubMount = await stub("mount", `echo "mount $*" >> '${log}'\nexit 0`);
-  const stubSetpriv = await stub("setpriv", `echo "setpriv $*" >> '${log}'\nwhile [ $# -gt 0 ]; do case "$1" in --) shift; break;; -*) shift;; *) break;; esac; done\nexec "$@"`);
-  const wrapped = linuxMountCommand(undefined, thePlan, { mount: stubMount, setpriv: stubSetpriv, shell: "/bin/sh", stat: "/usr/bin/stat" }, "/bin/echo", ["ran"], { unshare: "/bin/true", mountinfo });
+  const stubSetpriv = await stub("setpriv", `echo "setpriv $*" >> '${log}'\n${tools.beforeSetpriv ?? ":"}\nwhile [ $# -gt 0 ]; do case "$1" in --) shift; break;; -*) shift;; *) break;; esac; done\nexec "$@"`);
+  const wrapped = linuxMountCommand(undefined, thePlan, { mount: stubMount, setpriv: stubSetpriv, shell: "/bin/sh", stat: tools.stat ?? "/usr/bin/stat" }, "/bin/echo", ["ran"], { unshare: "/bin/true", mountinfo });
   const script = wrapped.args.slice(wrapped.args.indexOf("--") + 1);
   const result = spawnSync(script[0]!, script.slice(1), { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, calls: (await readFile(log, "utf8")).trim().split("\n").filter(Boolean) };
@@ -226,6 +226,64 @@ describe.runIf(LINUX)("planner: tmpfs over a dedicated parent, a /dev/null bind 
     expect(result.calls).toContain(`mount --bind -- /dev/null ${elsewhere}`);
   });
 
+  const parentPlan = (parent: string): Loose => {
+    const socketPath = path.join(parent, "S.gpg-agent");
+    return { readOnly: [], hidden: [socketPath], sockets: [socketPath], socketParents: [parent], socketMechanisms: { [socketPath]: "tmpfs-parent" }, skipped: [] };
+  };
+  // What root sees of another user's /run/user/<uid> from its own user namespace. A test run by root could enter the folder.
+  it.skipIf(MY_UID === 0).each([
+    ["GNU", "stat: cannot statx '$p': Permission denied"],
+    ["busybox", "stat: can't stat '$p': Permission denied"],
+    ["Rust", "stat: cannot stat '$p': Permission denied (os error 13)"],
+    ["another language", "stat: '$p': Keine Berechtigung"]
+  ])("the setup script goes on without a dedicated parent it may not enter, whatever stat calls it: %s (stub mount and stat)", async (_name, words) => {
+    const closed = path.join(await scratch("omega-sockgrp-closed-"), "closed");
+    await mkdir(path.join(closed, "deep", "gnupg"), { recursive: true });
+    await mkdir(path.join(closed, "gnupg"));
+    const stat = await stub("stat", `for p in "$@"; do :; done\ncase "$p" in '${closed}'/*) echo "${words}" >&2; exit 1;; esac\nexec /usr/bin/stat "$@"`);
+    await chmod(closed, 0o000);
+    try {
+      for (const parent of [path.join(closed, "gnupg"), path.join(closed, "deep", "gnupg")]) {
+        const result = await runScript(parentPlan(parent), [parent], { stat });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toBe("ran\n");
+        expect(result.calls.filter((call) => call.includes("tmpfs"))).toEqual([]);
+      }
+    } finally {
+      await chmod(closed, 0o700);
+    }
+  });
+  it("the setup script refuses a dedicated parent that is gone or no directory now, also when its name or stat says Permission denied (stub mount)", async () => {
+    const base = await scratch("omega-sockgrp-gone-");
+    await mkdir(path.join(base, "Permission denied"));
+    await writeFile(path.join(base, "file"), "");
+    const denies = await stub("stat", `for p in "$@"; do :; done\ncase "$p" in '${base}'/*) echo "stat: cannot statx '$p': Permission denied" >&2; exit 1;; esac\nexec /usr/bin/stat "$@"`);
+    for (const name of ["gone", "gone/deep/gnupg", "file", "file/gnupg", "Permission denied/gnupg", "a: Permission denied", "a: Permission denied (os error 13)", "a\nstat: b: Permission denied"]) {
+      for (const stat of [undefined, denies]) {
+        const parent = path.join(base, name);
+        const result = await runScript(parentPlan(parent), [], { stat });
+        expect(result.status, name).toBe(125);
+        expect(result.stderr).toContain(`socket directory is gone: ${parent}`);
+        expect(result.stdout).toBe("");
+      }
+    }
+  });
+  it.skipIf(MY_UID === 0)("the connect check still refuses a socket in a dedicated parent the script may not enter but the command can (stub mount)", async () => {
+    const closed = path.join(await scratch("omega-sockgrp-probe-"), "closed"), parent = path.join(closed, "gnupg");
+    await mkdir(parent, { recursive: true });
+    await listen(path.join(parent, "S.gpg-agent"));
+    await chmod(closed, 0o000);
+    try {
+      expect((await runScript(parentPlan(parent), [parent])).status).toBe(0);
+      // Stands in for a command that drops the group the folder shuts out.
+      const result = await runScript(parentPlan(parent), [parent], { beforeSetpriv: `chmod 700 '${closed}'` });
+      expect(result.status).toBe(125);
+      expect(result.stderr).toContain(`host socket still reachable: ${path.join(parent, "S.gpg-agent")}`);
+      expect(result.stdout).toBe("");
+    } finally {
+      await chmod(closed, 0o700);
+    }
+  });
   it("the setup script exits 125 when the dedicated parent is a symlink by the time it is mounted (stub mount)", async () => {
     const base = await scratch("omega-sockgrp-swap-");
     const real = path.join(base, "real");
