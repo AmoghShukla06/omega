@@ -125,7 +125,5 @@ export function unchangedSinceEarlierRelease(
  * clock wrote it.
  */
 function windowsChangeTimeCounts(file: string, createdAt: number, end: number): boolean {
-  return (
-    createdAt < end && createdAt % 10 !== 0 && !realpathSync.native(file).startsWith("\\\\")
-  );
+  return createdAt < end && createdAt % 10 !== 0 && !realpathSync.native(file).startsWith("\\\\");
 }
