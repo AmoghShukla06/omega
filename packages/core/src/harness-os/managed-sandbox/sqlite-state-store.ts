@@ -444,9 +444,19 @@ function ensureSqliteColumn(
   column: string,
   declaration: string
 ): void {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as readonly { readonly name?: unknown }[];
-  if (!rows.some((row) => row.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration};`);
+  const missing = (): boolean => {
+    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as readonly { readonly name?: unknown }[];
+    return !rows.some((row) => row.name === column);
+  };
+  if (!missing()) return;
+  // Another process may be adding the same column, so look again under the write lock.
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    if (missing()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration};`);
+    db.exec("COMMIT;");
+  } catch (error) {
+    db.exec("ROLLBACK;");
+    throw error;
   }
 }
 

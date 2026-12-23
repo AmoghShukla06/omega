@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { runWithColdInitRetry } from "@omega/core";
 import {
   createRepairRunRecord,
   filterRepairRunRecords,
@@ -267,7 +268,7 @@ async function openDatabase(
   });
   db.exec("PRAGMA foreign_keys = ON;");
   if (databasePath !== ":memory:") {
-    db.exec("PRAGMA journal_mode = WAL;");
+    runWithColdInitRetry(() => db.exec("PRAGMA journal_mode = WAL;"), options.timeoutMs ?? 5_000); // refused at once while another process creates the file
   }
   return db;
 }
