@@ -200,51 +200,89 @@ export class PromptInterruptedError extends Error {
   }
 }
 
+/** How long the terminal must be quiet after Enter at a hidden prompt: the rest of a paste arrives right behind its first line. */
+const PASTE_REST_MS = 150;
+
 /** Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. */
 export async function readLine(question: string, opts?: { readonly masked?: boolean }): Promise<string> {
+  for (;;) {
+    const { answer, more } = await readOneLine(question, opts?.masked === true);
+    if (!more) return answer;
+    // The first line of a longer paste is not the value: nothing of it is kept.
+    process.stdout.write("That was more than one line, so none of it was used. Paste or type a single line.\n");
+  }
+}
+
+/** `more`: other text came with a hidden answer, as from a paste of several lines. It stays hidden and is dropped. */
+async function readOneLine(question: string, masked: boolean): Promise<{ readonly answer: string; readonly more: boolean }> {
   const rl = sharedInterface();
   // Pass `question` directly to `rl.question` so readline's initial `\x1b[1G\x1b[0J` refresh redraws
   // the prompt rather than wiping a manually written prompt off the line. `rl.question` renders the
   // prompt synchronously, so enabling `sharedMuted` immediately afterwards keeps the prompt visible
   // while hiding every typed or pasted secret character until Enter.
   sharedMuted = false;
-  return await new Promise<string>((resolve, reject) => {
+  return await new Promise((resolve, reject) => {
     let settled = false;
-    const cleanup = (): void => {
+    let answered: string | undefined;
+    let more = false;
+    let quiet: NodeJS.Timeout | undefined;
+    const settle = (): void => {
+      settled = true;
+      clearTimeout(quiet);
       rl.off("SIGINT", onSigint);
       rl.off("close", onClose);
+      rl.off("line", onExtraLine);
+      process.stdin.off("data", onData);
+    };
+    const finish = (): void => {
+      if (settled || answered === undefined) return;
+      // An unfinished last line waits in the editor, where the next question would show it.
+      if (rl.line.trim() !== "") more = true;
+      if (rl.line !== "") rl.write(null, { ctrl: true, name: "u" });
+      settle();
+      sharedMuted = false;
+      if (masked) process.stdout.write("\n");
+      resolve({ answer: answered.trim(), more });
+    };
+    const waitForQuiet = (): void => {
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, PASTE_REST_MS);
+    };
+    const onData = (): void => {
+      if (answered !== undefined) waitForQuiet();
+    };
+    const onExtraLine = (line: string): void => {
+      if (line.trim() !== "") more = true;
     };
     const onSigint = (): void => {
       if (settled) return;
-      settled = true;
+      settle();
       sharedMuted = false;
-      cleanup();
       process.stdout.write("\n");
       closeInteractivePrompt();
       reject(new PromptInterruptedError("SIGINT"));
     };
     const onClose = (): void => {
       if (settled) return;
-      settled = true;
-      sharedMuted = false;
-      cleanup();
-      process.stdout.write("\n");
       sharedRl = undefined;
+      if (answered !== undefined) return finish();
+      settle();
+      sharedMuted = false;
+      process.stdout.write("\n");
       reject(new PromptInterruptedError("EOF"));
     };
     rl.once("SIGINT", onSigint);
     rl.once("close", onClose);
     rl.question(question, (answer) => {
       if (settled) return;
-      settled = true;
-      sharedMuted = false;
-      cleanup();
-      if (opts?.masked) {
-        process.stdout.write("\n");
-      }
-      resolve(answer.trim());
+      answered = answer;
+      // Piped input has no paste to wait for: its next line answers the next question.
+      if (!masked || process.stdin.isTTY !== true) return finish();
+      rl.on("line", onExtraLine);
+      process.stdin.on("data", onData);
+      waitForQuiet();
     });
-    if (opts?.masked === true) {
+    if (masked) {
       sharedMuted = true;
     }
   });
