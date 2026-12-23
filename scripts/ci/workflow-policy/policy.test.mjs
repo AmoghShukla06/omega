@@ -200,7 +200,9 @@ test("every gate a pull request runs is a required check, and the owner steps na
     for (const id of listed) {
       const job = jobs.get(id);
       assert.ok(job, `requiredChecks names ${workflow.file} job ${id}, which does not exist`);
-      assert.equal(job.if, undefined, `${workflow.file} job ${id} can be skipped, so it cannot be a required check`);
+      // A job that needs others is skipped when one of them fails, unless it has always(): then it can never be skipped.
+      const never = job.needs === undefined ? undefined : "${{ always() }}";
+      assert.equal(job.if, never, `${workflow.file} job ${id} can be skipped, so it cannot be a required check`);
       assert.ok(unfilteredPullRequest(workflow.value) && triggersOf(workflow.value).includes("merge_group"), `${workflow.file} must run on every pull_request and on merge_group to hold a required check`);
       const name = job.name ?? id;
       assert.ok(ownerSteps.includes(`\`${name}\``), `the owner steps in CI-SECURITY.md do not name the required check \`${name}\``);

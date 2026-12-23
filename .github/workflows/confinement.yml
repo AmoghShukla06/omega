@@ -93,15 +93,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The image's AppArmor setting refuses unprivileged user namespaces. The job's machine is its own and is
-      # deleted after it, so this reaches no other job.
-      - name: Allow user namespaces and check that they start
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          unshare --user --map-root-user --mount --net --pid --fork /usr/bin/true
-          bwrap --unshare-all --die-with-parent --ro-bind / / /usr/bin/true
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap
 
       - name: Pull the pinned image of the Docker launcher tests
         run: docker pull node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e
@@ -127,5 +120,24 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm --filter "@omega/cli..." build
 
+      - name: Run the tests that need user namespaces refused
+        run: node scripts/confinement-tests.mjs --state userns-restricted
+
+      # The image's AppArmor setting refuses unprivileged user namespaces. The job's machine is its own and is
+      # deleted after it, so this reaches no other job.
+      - name: Allow user namespaces and check that they start
+        if: ${{ !cancelled() }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-root-user --mount --net --pid --fork /usr/bin/true
+          bwrap --unshare-all --die-with-parent --ro-bind / / /usr/bin/true
+
       - name: Run the confinement tests
+        if: ${{ !cancelled() }}
         run: node scripts/confinement-tests.mjs
+
+      - name: Run the tests that need a machine without the user ID helpers
+        if: ${{ !cancelled() }}
+        run: |
+          sudo rm /usr/bin/newuidmap /usr/bin/newgidmap
+          node scripts/confinement-tests.mjs --state no-id-helpers
