@@ -55,7 +55,7 @@ export interface ImageProvider {
 
 /** Build the Vertex Imagen provider. Construction only — no network until `generateImages` is called. */
 export function createVertexImagenProvider(options: VertexImagenProviderOptions): ImageProvider {
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexImagenProvider");
   // Imagen is served per region: a `location` of "global" gets a 404 from this endpoint.
@@ -93,3 +93,4 @@ export function createVertexImagenProvider(options: VertexImagenProviderOptions)
 }
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
 import { vertexPath } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

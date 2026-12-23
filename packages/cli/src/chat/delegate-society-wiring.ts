@@ -384,7 +384,7 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => engineTool.execute(input, context)));
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
       bridge?.finish(result);
       return result;
     },
@@ -432,3 +432,5 @@ function nestedDelegationRun<T>(
 
 // Imports for the run-wide member limit, here so the lines above do not move.
 import { createSocietyRunLimiter } from "@omega/core";
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { withSocietyModelRetry } from "../society/society-model-retry.js";

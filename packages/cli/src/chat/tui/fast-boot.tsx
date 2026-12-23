@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
-import { Box, render, Text, useInput, useStdout } from "ink";
+import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
@@ -27,6 +27,7 @@ import {
 import { resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
+import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
 interface QueuedBootSubmit {
   readonly text: string;
@@ -390,6 +391,42 @@ function BootableChatRoot({
     };
   }, [args, altScreen, env, hydrationAttempt, onReadyBind, onAbortEarly, seed]);
 
+  // The app's key handlers turn raw mode on before this screen lets go of it. In line mode, one Ctrl-C ends the process.
+  const { setRawMode } = useStdin();
+  const releaseRawMode = useRef<() => void>(undefined);
+  useEffect(() => {
+    let held = true;
+    setRawMode(true);
+    releaseRawMode.current = () => {
+      if (held) setRawMode(false);
+      held = false;
+    };
+    return releaseRawMode.current;
+  }, [setRawMode]);
+  useEffect(() => {
+    if (prepared !== undefined) releaseRawMode.current?.();
+  }, [prepared]);
+
+  /** Ctrl-C on a draft clears the draft, and does not count as a first press. */
+  const clearDraftOnCtrlC = (): boolean => {
+    if (!composerDraft.hasNonWhitespace()) return false;
+    composerDraft.clear();
+    setCtrlCHint(false);
+    lastCtrlCRef.current = 0;
+    inputGuard.disarmCtrlCExit();
+    return true;
+  };
+  const inputGuard = useTerminalInputGuard({
+    isActive: prepared === undefined,
+    exitWindowMs: 1500,
+    takesText: () => hydrationFailure === undefined,
+    onExit: () => {
+      if (clearDraftOnCtrlC()) return;
+      cancelledRef.current = true;
+      onAbortEarly();
+    },
+  });
+
   useInput(
     (_input, key) => {
       if (key.ctrl && _input === "d" && !composerDraft.hasNonWhitespace()) {
@@ -398,19 +435,8 @@ function BootableChatRoot({
         return;
       }
       if (key.ctrl && _input === "c") {
-        if (composerDraft.hasNonWhitespace()) {
-          composerDraft.clear();
-          setCtrlCHint(false);
-          lastCtrlCRef.current = 0;
-          return;
-        }
-        const now = Date.now();
-        if (now - lastCtrlCRef.current < 1500) {
-          cancelledRef.current = true;
-          onAbortEarly();
-          return;
-        }
-        lastCtrlCRef.current = now;
+        if (clearDraftOnCtrlC()) return;
+        lastCtrlCRef.current = Date.now();
         setCtrlCHint(true);
         return;
       }
@@ -436,6 +462,7 @@ function BootableChatRoot({
           {...prepared.appProps}
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
     );

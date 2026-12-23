@@ -21,6 +21,7 @@ import {
   resolveChatWorkspaceFlag,
   shouldStepAsideForChatFastBoot,
 } from "./user-data-migration-probe.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "../dist/index.js");
@@ -56,11 +57,12 @@ async function seedLegacyPlaintextMemory(filePath: string, content: string): Pro
 
 function runBuiltCliInPty(
   args: readonly string[],
-  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly until?: string; },
 ): Promise<{ readonly output: string; readonly exitCode: number | null }> {
-  const escaped = [process.execPath, CLI, ...args]
+  const command = [process.execPath, CLI, ...args]
     .map((part) => `'${part.replace(/'/gu, "'\\''")}'`)
     .join(" ");
+  const escaped = options.until === undefined ? command : `stty cols 100 rows 40; ${command}`; // wide enough for the text waited for
   return new Promise((resolve) => {
     const child = spawn("script", ["-qec", escaped, "/dev/null"], {
       cwd: options.cwd,
@@ -72,6 +74,7 @@ function runBuiltCliInPty(
     const sendExit = (): void => {
       if (exitSent) return;
       exitSent = true;
+      if (options.until !== undefined) return void child.kill("SIGKILL"); // the terminal is closed at that question
       child.stdin.write("\x04");
       setTimeout(() => {
         if (!child.killed) {
@@ -81,14 +84,15 @@ function runBuiltCliInPty(
     };
     const onData = (chunk: Buffer): void => {
       output += Buffer.from(chunk).toString("utf8");
-      if (!exitSent && (output.includes("type a task") || output.includes("/help"))) {
+      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("type a task") || output.includes("/help"))) {
         sendExit();
       }
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
-    const fallbackExit = setTimeout(sendExit, 6_000);
-    const hardKill = setTimeout(() => child.kill("SIGKILL"), 15_000);
+    const waiting = options.until !== undefined; // the question may take long on a busy machine: only the last limit ends that wait
+    const fallbackExit = waiting ? undefined : setTimeout(sendExit, 6_000);
+    const hardKill = setTimeout(() => child.kill("SIGKILL"), waiting ? 60_000 : 15_000);
     child.on("close", (code) => {
       clearTimeout(fallbackExit);
       clearTimeout(hardKill);
@@ -104,6 +108,29 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     expect(src).not.toMatch(/from\s+["']\.\/cli-main/);
     expect(src).not.toMatch(/from\s+["']\.\/user-data-migration["']/);
   });
+
+  it.skipIf(!existsSync("/usr/bin/script") || process.platform !== "linux" || !existsSync(CLI))(
+    "omega chat in a folder that was not trusted yet leaves its committed files as they are when the question is not answered",
+    async () => {
+      const root = mkTemp("omega-fast-clone-");
+      const ws = path.join(root, "ws");
+      mkdirSync(path.join(ws, ".omega"), { recursive: true });
+      await seedLegacyPlaintextMemory(path.join(ws, ".omega", "memory.json"), "Shared by the team.");
+      await seedLegacyPlaintextMemory(path.join(ws, ".omega", "chat-memory.json"), "Shared chat memory.");
+      writeFileSync(path.join(ws, ".omega", "chat.config.json"), `{"verifyMode":"fast"}\n`);
+      const committed = ["memory.json", "chat-memory.json", "chat.config.json"].map((name) => path.join(ws, ".omega", name));
+      const before = committed.map((file) => readFileSync(file, "utf8"));
+      const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, OMEGA_HOME: path.join(root, "home"), OMEGA_NO_UPDATE_CHECK: "1", OMEGA_ALLOW_INTRINSIC_MUTATION: "", NODE_OPTIONS: "" };
+      delete env["OMEGA_PROFILE"];
+      delete env["CI"]; // with it set, the chat does not ask
+      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "Trust check" });
+      expect(output).toContain("Trust check");
+      expect(output).not.toContain("Upgraded local user data");
+      expect(committed.map((file) => readFileSync(file, "utf8"))).toEqual(before);
+      expect(readdirSync(path.join(ws, ".omega")).filter((name) => name.endsWith(".key"))).toEqual([]);
+    },
+    90_000,
+  );
 
   it.skipIf(!existsSync("/usr/bin/script") || process.platform !== "linux" || !existsSync(CLI))(
     "migrates legacy clear-text <ws>/.omega/chat-memory.json before first paint on interactive TTY omega chat",
@@ -128,6 +155,7 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       };
       delete env["OMEGA_PROFILE"];
 
+      recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "test", env });
       // Before migration, probe detects the legacy store and steps aside.
       expect(shouldStepAsideForChatFastBoot(["--demo", "--no-onboarding"], env, ws)).toBe(true);
 
@@ -195,6 +223,9 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
     expect(resolveChatWorkspaceFlag([`--workspace=${otherWs}`], freshWs)).toBe(
       path.resolve(otherWs),
     );
+    // Its files change only once it is trusted, so until then there is nothing to step aside for.
+    expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(false);
+    recordDirectoryTrustDecision({ workspaceRoot: otherWs, decision: "trusted", sessionId: "test", env });
     expect(shouldStepAsideForChatFastBoot(["--workspace", otherWs], env, freshWs)).toBe(true);
 
     // OMEGA_MEMORY_FILE_ENCRYPTION=false disables plaintext sealing, so fast-boot stays active.

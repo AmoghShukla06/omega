@@ -195,6 +195,23 @@ describe("task-tree society parallel team derivation", () => {
     expect(teams).toEqual(["memory", "runtime", "roadmap", "ignored"]);
   });
 
+  it("derives one team per workstream step however many the plan has", () => {
+    const names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"];
+    const node = planNode({
+      id: "compare-results",
+      title: "Compare the results",
+      role: "critic",
+      lane: "society",
+      dependsOn: names.map((name) => `${name}-workstream`),
+    });
+    const plan = dispatch([
+      ...names.map((name) => planNode({ id: `${name}-workstream`, title: `Check ${name}` })),
+      node,
+    ]);
+    expect(deriveTaskTreeSocietyParallelTeams({ dispatch: plan, node })).toEqual(
+      names.map((name) => `Check ${name} evidence synthesis`),
+    );
+  });
   it("selects the first ready society node that can seed parallel teams", () => {
     const capabilityNode = planNode({
       id: "capabilities",

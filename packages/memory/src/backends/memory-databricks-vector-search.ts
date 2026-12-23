@@ -95,7 +95,7 @@ export interface DatabricksVectorSearchFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK. */
 export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {
   const base = options.workspaceUrl.replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async request(method: string, path: string, body?: unknown): Promise<unknown> {
       const response = await doFetch(`${base}${path}`, {
@@ -569,3 +569,4 @@ export class DatabricksVectorSearchMemoryStore implements MemoryStore, MemoryVec
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField, setOwn } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

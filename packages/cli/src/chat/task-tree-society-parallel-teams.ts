@@ -2,8 +2,6 @@ import type { ParsedTaskTreeDispatchReceipt } from "./task-tree-continuation-too
 import { omegaAddedNodeLabel } from "./task-tree-plan-origin.js";
 import type { ChatTaskPlanNode } from "./task-tree-tool.js";
 
-const MAX_PARALLEL_TEAMS = 4;
-
 export interface DeriveTaskTreeSocietyParallelTeamsInput {
   readonly dispatch: ParsedTaskTreeDispatchReceipt;
   readonly node: ChatTaskPlanNode;
@@ -74,7 +72,7 @@ const OMEGA_WORKSTREAM_IDS: ReadonlySet<string> = new Set(WORKSTREAM_TEAMS.flatM
 /**
  * The parallel teams a ready society node fans out into, or `undefined` for one team.
  *
- * Teams the caller names (`parallelTeams`, up to 4) are used as given. Otherwise teams are derived only
+ * Teams the caller names (`parallelTeams`, any number) are used as given. Otherwise teams are derived only
  * under Omega's organism-entry workstream contract, which only a request about Omega itself carries:
  *   - on Omega's own workstream plan (the plan Omega builds for a distributed-worktree or a parallel
  *     roadmap and benchmark request about Omega), a society step Omega made that follows Omega's own
@@ -198,9 +196,6 @@ function appendGenericWorkstreamTeams(
   nodes: readonly ChatTaskPlanNode[],
 ): void {
   for (const node of nodes) {
-    if (teams.length >= MAX_PARALLEL_TEAMS) {
-      return;
-    }
     if (!isGenericWorkstreamNode(node)) {
       continue;
     }
@@ -248,9 +243,6 @@ function normalizeParallelTeams(teams: readonly string[] | undefined): readonly 
   const normalized: string[] = [];
   for (const team of teams) {
     appendUniqueTeam(normalized, team);
-    if (normalized.length >= MAX_PARALLEL_TEAMS) {
-      break;
-    }
   }
   return normalized.length > 0 ? normalized : undefined;
 }

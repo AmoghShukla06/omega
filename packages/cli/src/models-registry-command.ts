@@ -27,13 +27,14 @@
  * 0600) and the overlay records only the account id; `--auth-env` records only a variable name. No command prints a
  * key, and `--discover` sends the key only to the provider's own base URL.
  */
+import { mkdirSync, rmdirSync } from "node:fs";
 import path from "node:path";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { isConnectVendor } from "./connect/store.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { CONNECT_VENDORS } from "./connect/backend.js";
 import { loadCustomProviders } from "./chat/custom-providers/load.js";
-import { regExpTest } from "./own-fields.js";
+import { regExpReplace, regExpTest } from "./own-fields.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { isEnvironmentVariableName } from "./environment-variable-name.js";
 import {
@@ -52,6 +53,8 @@ import {
   loadModelRegistry,
   modelKey,
   openOverlayForEdit,
+  overlayDirectory,
+  overlayUseOfStoredKey,
   readOverlayFile,
   writeOverlay,
   type CompactionSettings,
@@ -77,11 +80,10 @@ import {
   overlayProviderRefusal,
 } from "./connect/model-registry-providers.js";
 import {
-  confirmProjectProviders,
+  confirmSavedProjectProvider,
   PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
   unconfirmedProjectProviders,
-  projectProviderEntries,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
 import { omegaToolCallContext, processAncestry } from "./chat/tool-call-ancestry.js";
@@ -282,9 +284,59 @@ function openOrFail(
 function save(overlay: EditableOverlay, out: Out): boolean {
   const written = writeOverlay(overlay);
   if (written.ok) return true;
-  out.warn(`Not saved: the result would not validate:`);
+  out.warn(`Not saved, so nothing changed:`);
   for (const error of written.errors) out.warn(`  ${error}`);
   return false;
+}
+
+/**
+ * Read one layer's file, change it and save it while no other command does the same, so two commands at once keep both
+ * changes. `change` gets the file as it is now, and returns undefined when it saved nothing (it has said why). Nothing
+ * slow may run in it: no network, no stdin, and no second change, which would wait for this one.
+ */
+async function changeOverlay<T>(
+  layer: OverlayLayer,
+  io: ModelRegistryCommandIo,
+  out: Out,
+  change: (overlay: EditableOverlay) => T | undefined | Promise<T | undefined>,
+  attempt = 1,
+): Promise<T | undefined> {
+  const dir = overlayDirectory(layer, locationOf(io));
+  let started = false;
+  let made: string | undefined;
+  try {
+    made = mkdirSync(dir, { recursive: true, ...(layer === "global" ? { mode: 0o700 } : {}) });
+    const { withFileLock } = await import("./connect/core-file-lock.js");
+    // One lock for the folder: the file in it is models.json or models.yaml. Its age limit is longer than the wait for
+    // the key store's own lock. A change that takes longer still loses nothing: `writeOverlay` saves only over the file it
+    // read.
+    return await withFileLock(
+      path.join(dir, "models.json.lock"),
+      async () => {
+        started = true;
+        const overlay = openOrFail(layer, io, out);
+        return overlay === undefined ? undefined : await change(overlay);
+      },
+      { timeoutMs: 10_000, staleMs: 30_000 },
+    );
+  } catch (error) {
+    if (started) throw error;
+    const { code, message } = error as NodeJS.ErrnoException;
+    // A refused command that made the folder took it away again before this one had its lock in it.
+    if (code === "ENOENT" && attempt < 5)
+      return await changeOverlay(layer, io, out, change, attempt + 1);
+    out.warn(`Not saved: could not lock the model registry in ${dir}: ${code ?? message}`);
+    return undefined;
+  } finally {
+    // A refused change leaves no empty folder behind; one with a file in it stays.
+    if (made !== undefined) {
+      try {
+        rmdirSync(dir);
+      } catch {
+        /* the change was saved in it */
+      }
+    }
+  }
 }
 
 /** After a change to the project file: say so when this folder is not trusted, since nothing in it applies yet. */
@@ -605,13 +657,13 @@ export async function modelsRegistryCommand(
     switch (sub) {
       case "add":
       case "edit":
-        return addOrEdit(sub, args, io, out);
+        return await addOrEdit(sub, args, io, out);
       case "remove":
       case "rm":
-        return removeModel(args, io, out);
+        return await removeModel(args, io, out);
       case "hide":
       case "unhide":
-        return hideOrUnhide(sub, args, io, out);
+        return await hideOrUnhide(sub, args, io, out);
       case "import":
         return await importModels(args, io, out);
       case "show":
@@ -619,7 +671,7 @@ export async function modelsRegistryCommand(
       case "validate":
         return validate(io, out);
       case "compaction":
-        return compaction(args, io, out);
+        return await compaction(args, io, out);
       default:
         out.warn(`Unknown subcommand "${sub}".\n${MODELS_REGISTRY_USAGE}`);
         return 2;
@@ -633,49 +685,51 @@ export async function modelsRegistryCommand(
   }
 }
 
-function addOrEdit(
+async function addOrEdit(
   sub: "add" | "edit",
   args: readonly string[],
   io: ModelRegistryCommandIo,
   out: Out,
-): number {
+): Promise<number> {
   const raw = positionals(args)[0];
   if (raw === undefined)
     throw new UsageError(
       `Usage: omega models ${sub} <id> ${sub === "add" ? "--provider <id> " : ""}[flags] (omega models --help)`,
     );
   const env = io.env ?? process.env;
-  const registry = loadModelRegistry(locationOf(io));
   if (sub === "add" && flagValue(args, "--provider") === undefined && !raw.includes("/")) {
     throw new UsageError(
       `Usage: omega models add ${raw} --provider <id>: name the provider (openai, anthropic, … or a custom provider id).`,
     );
   }
-  const { provider, id } = resolveProviderFor(raw, args, registry, env, io.sessionProvider);
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const models = [...(overlay.doc.models ?? [])];
-  const index = models.findIndex(
-    (model) => modelKey(model.provider, model.id) === modelKey(provider, id),
-  );
-  if (sub === "add" && index >= 0)
-    throw new UsageError(
-      `${provider}/${id} is already in ${overlay.path}; change it with omega models edit ${id} --provider ${provider}.`,
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const registry = loadModelRegistry(locationOf(io));
+    const { provider, id } = resolveProviderFor(raw, args, registry, env, io.sessionProvider);
+    const models = [...(overlay.doc.models ?? [])];
+    const index = models.findIndex(
+      (model) => modelKey(model.provider, model.id) === modelKey(provider, id),
     );
-  const base: OverlayModel = index >= 0 ? models[index]! : { id, provider };
-  const next = applyModelFlags(base, args);
-  if (index >= 0) models[index] = next;
-  else models.push(next);
-  overlay.doc = { ...overlay.doc, models };
-  if (!save(overlay, out)) return 1;
+    if (sub === "add" && index >= 0)
+      throw new UsageError(
+        `${provider}/${id} is already in ${overlay.path}; change it with omega models edit ${id} --provider ${provider}.`,
+      );
+    const base: OverlayModel = index >= 0 ? models[index]! : { id, provider };
+    const next = applyModelFlags(base, args);
+    if (index >= 0) models[index] = next;
+    else models.push(next);
+    overlay.doc = { ...overlay.doc, models };
+    return save(overlay, out) ? { provider, id, index, next, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) return 1;
+  const { provider, id, index, next } = saved;
   if (out.json)
     out.line(
-      JSON.stringify({ modelRegistry: { action: sub, layer, path: overlay.path, model: next } }),
+      JSON.stringify({ modelRegistry: { action: sub, layer, path: saved.path, model: next } }),
     );
   else {
     const verb = index >= 0 ? "Updated" : sub === "edit" ? "Saved an override for" : "Added";
-    out.line(`${verb} ${provider}/${id} in ${overlay.path}`);
+    out.line(`${verb} ${provider}/${id} in ${saved.path}`);
     out.line(`  ${describeOverlayModel(next)}`);
     if (sub === "add" && !isConnectVendor(provider))
       out.line(`  Use it: omega chat --backend ${provider} --model ${id}  (or /model in the TUI)`);
@@ -684,86 +738,94 @@ function addOrEdit(
   return 0;
 }
 
-function removeModel(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
+async function removeModel(
+  args: readonly string[],
+  io: ModelRegistryCommandIo,
+  out: Out,
+): Promise<number> {
   const raw = positionals(args)[0];
   if (raw === undefined)
     throw new UsageError("Usage: omega models remove <id> [--provider <id>] [--project]");
-  const registry = loadModelRegistry(locationOf(io));
-  const { provider, id } = resolveProviderFor(
-    raw,
-    args,
-    registry,
-    io.env ?? process.env,
-    io.sessionProvider,
-  );
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const models = overlay.doc.models ?? [];
-  const kept = models.filter(
-    (model) => modelKey(model.provider, model.id) !== modelKey(provider, id),
-  );
-  if (kept.length < models.length) {
-    overlay.doc = { ...overlay.doc, models: kept };
-    if (!save(overlay, out)) return 1;
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const { provider, id } = resolveProviderFor(
+      raw,
+      args,
+      loadModelRegistry(locationOf(io)),
+      io.env ?? process.env,
+      io.sessionProvider,
+    );
+    const models = overlay.doc.models ?? [];
+    const kept = models.filter(
+      (model) => modelKey(model.provider, model.id) !== modelKey(provider, id),
+    );
+    const removed = kept.length < models.length;
+    if (removed) overlay.doc = { ...overlay.doc, models: kept };
+    else {
+      // Not an overlay entry here: a catalog model is hidden instead (it cannot be deleted from the catalog).
+      const pattern = `${provider}/${id}`;
+      const hide = overlay.doc.hide ?? [];
+      if (!hide.includes(pattern)) overlay.doc = { ...overlay.doc, hide: [...hide, pattern] };
+    }
+    return save(overlay, out) ? { provider, id, removed, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) return 1;
+  const { provider, id } = saved;
+  if (saved.removed) {
     if (out.json)
       out.line(
         JSON.stringify({
-          modelRegistry: { action: "remove", layer, path: overlay.path, provider, id },
+          modelRegistry: { action: "remove", layer, path: saved.path, provider, id },
         }),
       );
-    else out.line(`Removed ${provider}/${id} from ${overlay.path}`);
+    else out.line(`Removed ${provider}/${id} from ${saved.path}`);
     return 0;
   }
-  // Not an overlay entry here: a catalog model is hidden instead (it cannot be deleted from the catalog).
   const pattern = `${provider}/${id}`;
-  const hide = overlay.doc.hide ?? [];
-  if (!hide.includes(pattern)) overlay.doc = { ...overlay.doc, hide: [...hide, pattern] };
-  if (!save(overlay, out)) return 1;
   if (out.json)
     out.line(
-      JSON.stringify({ modelRegistry: { action: "hide", layer, path: overlay.path, pattern } }),
+      JSON.stringify({ modelRegistry: { action: "hide", layer, path: saved.path, pattern } }),
     );
   else
     out.line(
-      `${pattern} is a catalog model, so it is now hidden (${overlay.path}). omega models unhide ${pattern} shows it again.`,
+      `${pattern} is a catalog model, so it is now hidden (${saved.path}). omega models unhide ${pattern} shows it again.`,
     );
   return 0;
 }
 
-function hideOrUnhide(
+async function hideOrUnhide(
   sub: "hide" | "unhide",
   args: readonly string[],
   io: ModelRegistryCommandIo,
   out: Out,
-): number {
+): Promise<number> {
   const pattern = positionals(args)[0];
   if (pattern === undefined)
     throw new UsageError(`Usage: omega models ${sub} <provider/model|model|glob> [--project]`);
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const hide = overlay.doc.hide ?? [];
-  if (sub === "hide") {
-    overlay.doc = { ...overlay.doc, hide: hide.includes(pattern) ? hide : [...hide, pattern] };
-  } else {
-    const models = (overlay.doc.models ?? []).map((model) =>
-      (`${model.provider}/${model.id}` === pattern || model.id === pattern) && model.hidden === true
-        ? { ...model, hidden: false }
-        : model,
-    );
-    overlay.doc = { ...overlay.doc, hide: hide.filter((entry) => entry !== pattern), models };
-  }
-  if (!save(overlay, out)) return 1;
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const hide = overlay.doc.hide ?? [];
+    if (sub === "hide") {
+      overlay.doc = { ...overlay.doc, hide: hide.includes(pattern) ? hide : [...hide, pattern] };
+    } else {
+      const models = (overlay.doc.models ?? []).map((model) =>
+        (`${model.provider}/${model.id}` === pattern || model.id === pattern) &&
+        model.hidden === true
+          ? { ...model, hidden: false }
+          : model,
+      );
+      overlay.doc = { ...overlay.doc, hide: hide.filter((entry) => entry !== pattern), models };
+    }
+    return save(overlay, out) ? overlay.path : undefined;
+  });
+  if (saved === undefined) return 1;
   if (out.json)
-    out.line(
-      JSON.stringify({ modelRegistry: { action: sub, layer, path: overlay.path, pattern } }),
-    );
+    out.line(JSON.stringify({ modelRegistry: { action: sub, layer, path: saved, pattern } }));
   else
     out.line(
       sub === "hide"
-        ? `Hidden: ${pattern} (${overlay.path})`
-        : `Shown again: ${pattern} (${overlay.path})`,
+        ? `Hidden: ${pattern} (${saved})`
+        : `Shown again: ${pattern} (${saved})`,
     );
   noteUntrustedProject(layer, io, out);
   return 0;
@@ -817,47 +879,58 @@ async function importModels(
     return 1;
   }
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const models = [...(overlay.doc.models ?? [])];
+  const dryRun = args.includes("--dry-run");
   let added = 0;
   let updated = 0;
   let unchanged = 0;
-  for (const model of mapped.models) {
-    const index = models.findIndex(
-      (entry) => modelKey(entry.provider, entry.id) === modelKey(model.provider, model.id),
-    );
-    if (index < 0) {
-      models.push(model);
-      added += 1;
-      continue;
+  const merge = (overlay: EditableOverlay): string | undefined => {
+    const models = [...(overlay.doc.models ?? [])];
+    const places = new Map<string, number>();
+    models.forEach((entry, index) => {
+      const key = modelKey(entry.provider, entry.id);
+      if (!places.has(key)) places.set(key, index);
+    });
+    for (const model of mapped.models) {
+      const key = modelKey(model.provider, model.id);
+      const index = places.get(key);
+      if (index === undefined) {
+        places.set(key, models.length);
+        models.push(model);
+        added += 1;
+        continue;
+      }
+      // The import refreshes the fields its source states; what the person set and the source does not state stays.
+      const current = models[index]!;
+      const merged = {
+        ...current,
+        ...model,
+        ...(current.compaction !== undefined ? { compaction: current.compaction } : {}),
+        ...(current.hidden !== undefined ? { hidden: current.hidden } : {}),
+      };
+      if (JSON.stringify(merged) === JSON.stringify(current)) unchanged += 1;
+      else {
+        models[index] = merged;
+        updated += 1;
+      }
     }
-    // The import refreshes the fields its source states; what the person set and the source does not state stays.
-    const current = models[index]!;
-    const merged = {
-      ...current,
-      ...model,
-      ...(current.compaction !== undefined ? { compaction: current.compaction } : {}),
-      ...(current.hidden !== undefined ? { hidden: current.hidden } : {}),
-    };
-    if (JSON.stringify(merged) === JSON.stringify(current)) unchanged += 1;
-    else {
-      models[index] = merged;
-      updated += 1;
-    }
-  }
-  const dryRun = args.includes("--dry-run");
-  if (!dryRun) {
+    if (dryRun) return overlay.path;
     overlay.doc = { ...overlay.doc, models };
-    if (!save(overlay, out)) return 1;
-  }
+    return save(overlay, out) ? overlay.path : undefined;
+  };
+  // A dry run writes nothing, so it takes no lock.
+  let saved: string | undefined;
+  if (dryRun) {
+    const overlay = openOrFail(layer, io, out);
+    saved = overlay === undefined ? undefined : merge(overlay);
+  } else saved = await changeOverlay(layer, io, out, merge);
+  if (saved === undefined) return 1;
   const receipt = {
     action: "import",
     format: mapped.format,
     from: read.from,
     provider: mapped.provider,
     layer,
-    path: overlay.path,
+    path: saved,
     dryRun,
     added,
     updated,
@@ -867,7 +940,7 @@ async function importModels(
   if (out.json) out.line(JSON.stringify({ modelRegistry: receipt }));
   else {
     out.line(
-      `${dryRun ? "Would import" : "Imported"} ${mapped.models.length} ${mapped.format} model(s) under ${mapped.provider}: ${added} added, ${updated} updated, ${unchanged} unchanged, ${mapped.skipped.length} skipped${dryRun ? " (dry run: nothing written)" : ` (${overlay.path})`}`,
+      `${dryRun ? "Would import" : "Imported"} ${mapped.models.length} ${mapped.format} model(s) under ${mapped.provider}: ${added} added, ${updated} updated, ${unchanged} unchanged, ${mapped.skipped.length} skipped${dryRun ? " (dry run: nothing written)" : ` (${saved})`}`,
     );
     for (const skip of mapped.skipped.slice(0, 5)) out.line(`  skipped ${skip.id}: ${skip.reason}`);
     if (mapped.skipped.length > 5) out.line(`  … ${mapped.skipped.length - 5} more skipped`);
@@ -966,7 +1039,11 @@ function projectProviderProblems(registry: MergedModelRegistry, env: NodeJS.Proc
   return [...refusedProviderLines(registry, env), ...inactive];
 }
 
-function compaction(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
+async function compaction(
+  args: readonly string[],
+  io: ModelRegistryCommandIo,
+  out: Out,
+): Promise<number> {
   const location = locationOf(io);
   const wantsChange =
     args.includes("--reset") ||
@@ -975,22 +1052,23 @@ function compaction(args: readonly string[], io: ModelRegistryCommandIo, out: Ou
     );
   if (wantsChange) {
     const layer = layerOf(args);
-    const overlay = openOrFail(layer, io, out);
-    if (overlay === undefined) return 1;
-    const next = args.includes("--reset")
-      ? undefined
-      : compactionFromFlags(args, overlay.doc.compaction, {
-          at: "--auto-compact",
-          forecast: "--forecast",
-          strategy: "--strategy",
-          keep: "--keep-recent",
-        });
-    const rest: { -readonly [K in keyof typeof overlay.doc]: (typeof overlay.doc)[K] } = {
-      ...overlay.doc,
-    };
-    delete rest.compaction;
-    overlay.doc = next !== undefined ? { ...rest, compaction: next } : rest;
-    if (!save(overlay, out)) return 1;
+    const saved = await changeOverlay(layer, io, out, (overlay) => {
+      const next = args.includes("--reset")
+        ? undefined
+        : compactionFromFlags(args, overlay.doc.compaction, {
+            at: "--auto-compact",
+            forecast: "--forecast",
+            strategy: "--strategy",
+            keep: "--keep-recent",
+          });
+      const rest: { -readonly [K in keyof typeof overlay.doc]: (typeof overlay.doc)[K] } = {
+        ...overlay.doc,
+      };
+      delete rest.compaction;
+      overlay.doc = next !== undefined ? { ...rest, compaction: next } : rest;
+      return save(overlay, out) ? overlay.path : undefined;
+    });
+    if (saved === undefined) return 1;
     noteUntrustedProject(layer, io, out);
   }
   const registry = loadModelRegistry(location);
@@ -1085,7 +1163,7 @@ export async function providersRegistryCommand(
       case "add":
         return await addProvider(args, io, out);
       case "edit":
-        return editProvider(args, io, out, io.env ?? process.env);
+        return await editProvider(args, io, out, io.env ?? process.env);
       case "discover":
         return await discoverCommand(args, io, out);
       case "remove":
@@ -1120,7 +1198,7 @@ function parseHeaders(
     const eq = value.indexOf("=");
     if (eq <= 0)
       throw new UsageError(
-        `--header takes Name=Value or Name=env:VARIABLE (got "${value.slice(0, 40)}").`,
+        "--header takes Name=Value or Name=env:VARIABLE. The value given has no name before a =.",
       );
     const name = value.slice(0, eq).trim();
     const raw = value.slice(eq + 1);
@@ -1135,14 +1213,15 @@ const RESERVED_PROVIDER_KEYS = new Set(["__proto__", "constructor", "prototype"]
 /** What became of the stored key that a removed or replaced entry named. */
 interface SettledKey {
   readonly removed: boolean;
-  /** The account that stays, and why. */
-  readonly kept?: { readonly account: string; readonly why: string };
+  /** The account that stays, and why; `error` when the key file could not be read or changed. */
+  readonly kept?: { readonly account: string; readonly why: string; readonly error?: string };
 }
 
 /**
  * Settle the stored key of an entry that is gone from `overlayPath`. One stored for the person's own file goes with its
  * entry: a stored key serves only the provider it was stored for, and a project's file cannot use one, so a project that
- * names it has no say. A project's entry only names a key, so nothing is deleted with it.
+ * names it has no say. A project's entry only names a key, so nothing is deleted with it. Never throws: the entry is gone
+ * by now, so a key file that is locked or broken is reported with the account that is still in it.
  */
 async function settleStoredKey(
   input: {
@@ -1155,24 +1234,75 @@ async function settleStoredKey(
   io: ModelRegistryCommandIo,
 ): Promise<SettledKey> {
   const { id, layer, store } = input;
-  const account = await store.account(input.credential);
+  const failed = (account: string, error: unknown, why: (reason: string) => string): SettledKey => {
+    const reason = printedText(error instanceof Error ? error.message : String(error));
+    return { removed: false, kept: { account, why: why(reason), error: reason } };
+  };
+  let account: Awaited<ReturnType<OmegaProviderStore["account"]>>;
+  try {
+    account = await store.account(input.credential);
+  } catch (error) {
+    return failed(
+      input.credential,
+      error,
+      (reason) => `the key file could not be read, so it may still be stored: ${reason}`,
+    );
+  }
   if (account === undefined || account.providerId !== id) return { removed: false };
-  const kept = (why: string): SettledKey => ({ removed: false, kept: { account: account.id, why } });
-  const howToDelete = `omega providers remove ${account.id} deletes it`;
+  const { id: stored } = account;
+  const kept = (why: string): SettledKey => ({ removed: false, kept: { account: stored, why } });
+  const howToDelete = `omega providers remove ${stored} deletes it`;
   if (layer === "project") {
-    const own = readOverlayFile("global", locationOf(io)).doc?.providers?.[id]?.auth;
-    return own !== undefined && "credential" in own && own.credential === account.id
-      ? kept(`your own provider ${id} uses it`)
-      : kept(`a project's entry only names a key; ${howToDelete}`);
+    const own = readOverlayFile("global", locationOf(io)).path;
+    const use = overlayUseOfStoredKey(path.dirname(own), id, stored);
+    if (use === "used") return kept(`your own provider ${id} uses it`);
+    if (use === "unreadable")
+      return kept(
+        `your own ${printedText(own)} could not be read, so your own provider ${id} may still use it (omega models validate)`,
+      );
   }
   const owner = account.meta?.overlayPath;
-  if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath))
-    return kept(`it was stored for ${owner}; ${howToDelete}`);
-  return { removed: await store.removeAccount(account.id) };
+  if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath)) {
+    const use = overlayUseOfStoredKey(path.dirname(owner), id, stored);
+    const storedFor = `it was stored for ${printedText(owner)}, which`;
+    // Only a key that nothing names any more comes with the command that deletes it.
+    if (use === "used") return kept(`${storedFor} still uses it`);
+    if (use === "unreadable") return kept(`${storedFor} could not be read, so it may still be in use`);
+    return kept(
+      `${storedFor} ${use === "missing" ? "is not there any more" : "no longer uses it"}; ${howToDelete}`,
+    );
+  }
+  if (layer === "project") return kept(`a project's entry only names a key; ${howToDelete}`);
+  try {
+    return { removed: await store.removeAccount(stored) };
+  } catch (error) {
+    return failed(
+      stored,
+      error,
+      (reason) => `it is still stored, because it could not be deleted (${reason}); ${howToDelete}.`,
+    );
+  }
 }
 
-function keptKeyLine({ account, why }: NonNullable<SettledKey["kept"]>): string {
-  return `  The stored key of the entry was kept (account ${account}): ${why}.`;
+/** The kept key in a JSON receipt. */
+function keptKeyFields({ kept }: SettledKey): Record<string, string> {
+  return {
+    ...(kept !== undefined ? { keptCredential: kept.account } : {}),
+    ...(kept?.error !== undefined ? { credentialError: kept.error } : {}),
+  };
+}
+
+/** A path or an error's text on a terminal line: no control, bidi or invisible characters. */
+function printedText(text: string): string {
+  return regExpReplace(text, /[\p{C}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ");
+}
+
+function sayKeptKey({ kept }: SettledKey, out: Out): void {
+  if (kept === undefined) return;
+  const { account, why, error } = kept;
+  if (error === undefined)
+    out.line(`  The stored key of the entry was kept (account ${account}): ${why}.`);
+  else out.warn(`  The stored key of the entry was not deleted (account ${account}): ${why}`);
 }
 
 async function addProvider(
@@ -1219,13 +1349,18 @@ async function addProvider(
     );
   }
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const existing = overlay.doc.providers?.[id];
-  if (existing !== undefined && !args.includes("--replace"))
-    throw new UsageError(
-      `"${id}" is already in ${overlay.path}; pass --replace to redefine it, or pick another --id.`,
-    );
+  // Asked before a key is read, and again on the file as it is when the entry is saved.
+  const existingIn = (overlay: EditableOverlay): OverlayProvider | undefined => {
+    const existing = overlay.doc.providers?.[id];
+    if (existing !== undefined && !args.includes("--replace"))
+      throw new UsageError(
+        `"${id}" is already in ${overlay.path}; pass --replace to redefine it, or pick another --id.`,
+      );
+    return existing;
+  };
+  const before = openOrFail(layer, io, out);
+  if (before === undefined) return 1;
+  existingIn(before);
   const headers = parseHeaders(args);
   if (layer === "project") {
     if (keyStdin)
@@ -1244,7 +1379,7 @@ async function addProvider(
     if (conflict !== undefined) throw new UsageError(`Not added to the project: ${conflict}.`);
   }
   const store = io.store ?? new OmegaProviderStore({ env });
-  let credential: string | undefined;
+  let key: string | undefined;
   let strippedBearer = false;
   if (keyStdin) {
     let raw = (await (io.readStdin ?? readAllStdin)()).trim();
@@ -1256,45 +1391,68 @@ async function addProvider(
       throw new UsageError(
         'No key on stdin. Pipe it in: printf %s "$KEY" | omega providers add --openai-compatible <url> --key-stdin',
       );
-    const account = await store.addAccount({
-      providerId: id,
-      label: `${flagValue(args, "--label") || id} key`,
-      authMethod: "api-key",
-      material: { kind: "api-key", secret: new RedactedSecret(raw, `${id}-api-key`) },
-      makeDefault: layer !== "project",
-      meta: { overlayPath: path.resolve(overlay.path), layer },
-    });
-    credential = account.id;
+    key = raw;
   }
   const label = flagValue(args, "--label");
   const defaultModel = flagValue(args, "--default-model");
-  const provider: OverlayProvider = {
-    ...(label ? { label } : {}),
-    baseUrl: withoutTrailingSlashes(baseUrl),
-    ...(authEnv !== undefined
-      ? { auth: { env: authEnv } }
-      : credential !== undefined
-        ? { auth: { credential } }
-        : { auth: { none: true as const } }),
-    ...(headers !== undefined ? { headers } : {}),
-    ...(defaultModel ? { defaultModel } : {}),
-  };
-  overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
-  if (!save(overlay, out)) {
+  let credential = undefined as string | undefined;
+  const saved = await changeOverlay(layer, io, out, async (overlay) => {
+    const existing = existingIn(overlay);
+    if (key !== undefined) {
+      const account = await store.addAccount({
+        providerId: id,
+        label: `${flagValue(args, "--label") || id} key`,
+        authMethod: "api-key",
+        material: { kind: "api-key", secret: new RedactedSecret(key, `${id}-api-key`) },
+        makeDefault: layer !== "project",
+        meta: { overlayPath: path.resolve(overlay.path), layer },
+      });
+      credential = account.id;
+    }
+    const provider: OverlayProvider = {
+      ...(label ? { label } : {}),
+      baseUrl: withoutTrailingSlashes(baseUrl),
+      ...(authEnv !== undefined
+        ? { auth: { env: authEnv } }
+        : credential !== undefined
+          ? { auth: { credential } }
+          : { auth: { none: true as const } }),
+      ...(headers !== undefined ? { headers } : {}),
+      ...(defaultModel ? { defaultModel } : {}),
+    };
+    overlay.doc = {
+      ...overlay.doc,
+      providers: { ...(overlay.doc.providers ?? {}), [id]: provider },
+    };
+    return save(overlay, out) ? { existing, provider, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) {
     if (credential !== undefined) {
-      await store.removeAccount(credential).catch(() => false);
+      try {
+        await store.removeAccount(credential);
+      } catch (error) {
+        const reason = printedText(error instanceof Error ? error.message : String(error));
+        out.warn(
+          `  The new key is still stored, because it could not be deleted (${reason}); omega providers remove ${credential} deletes it.`,
+        );
+      }
     }
     return 1;
   }
-  if (layer === "project") confirmOwnAddition(id, io, env);
+  const { existing, provider } = saved;
+  const changedSince = layer === "project" && !confirmOwnAddition(id, provider, io, env);
+  if (changedSince)
+    out.warn(
+      `  The project's entry for ${id} changed after this command saved it, so it is not confirmed; Omega asks about it in chat.`,
+    );
   const previousCredential =
     existing?.auth !== undefined && "credential" in existing.auth ? existing.auth.credential : undefined;
   const previousKey: SettledKey =
     previousCredential !== undefined && previousCredential !== credential
       ? await settleStoredKey(
-          { id, credential: previousCredential, layer, overlayPath: overlay.path, store },
+          { id, credential: previousCredential, layer, overlayPath: saved.path, store },
           io,
-        ).catch(() => ({ removed: false }))
+        )
       : { removed: false };
   const switchedToKeyless =
     existing !== undefined &&
@@ -1310,7 +1468,7 @@ async function addProvider(
         ? `key stored as ${credential}`
         : "keyless";
   if (!out.json) {
-    out.line(`Added provider ${id} (${connectedAddress(provider.baseUrl)}, ${authText}) to ${overlay.path}`);
+    out.line(`Added provider ${id} (${connectedAddress(provider.baseUrl)}, ${authText}) to ${saved.path}`);
     if (strippedBearer) {
       out.warn("Note: stripped leading \"Bearer \" prefix from the pasted key.");
     }
@@ -1324,7 +1482,7 @@ async function addProvider(
         `  Key stored in plain text (mode 0600) in ${store.file}; pass --auth-env NAME to keep keys in your environment.`,
       );
     }
-    if (previousKey.kept !== undefined) out.line(keptKeyLine(previousKey.kept));
+    sayKeptKey(previousKey, out);
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
@@ -1340,8 +1498,10 @@ async function addProvider(
               action: "provider-add",
               id,
               layer,
-              path: overlay.path,
+              path: saved.path,
               auth: authText,
+              ...(changedSince ? { confirmed: false } : {}),
+              ...keptKeyFields(previousKey),
               discover: { ok: false },
             },
           }),
@@ -1360,9 +1520,10 @@ async function addProvider(
           action: "provider-add",
           id,
           layer,
-          path: overlay.path,
+          path: saved.path,
           auth: authText,
-          ...(previousKey.kept !== undefined ? { keptCredential: previousKey.kept.account } : {}),
+          ...(changedSince ? { confirmed: false } : {}),
+          ...keptKeyFields(previousKey),
           ...(discovered !== undefined ? { discover: discovered } : {}),
         },
       }),
@@ -1372,52 +1533,58 @@ async function addProvider(
 
 /**
  * `omega providers add --project` typed by the person is their confirmation of that one provider. Under an Omega tool
- * call it is a model's edit, so the provider waits for the person's answer like any other change to the file.
+ * call it is a model's edit, so the provider waits for the person's answer like any other change to the file. False when
+ * the file no longer holds the entry this command saved: nothing is confirmed then.
  */
-function confirmOwnAddition(id: string, io: ModelRegistryCommandIo, env: NodeJS.ProcessEnv): void {
-  if (omegaToolCallContext(env, processAncestry()) !== undefined) return;
-  const root = loadModelRegistry(locationOf(io)).projectRoot;
-  const entries = projectProviderEntries(root, env).filter((entry) => entry.id === id);
-  confirmProjectProviders({ workspaceRoot: root, entries, save: true, env });
+function confirmOwnAddition(
+  id: string,
+  saved: OverlayProvider,
+  io: ModelRegistryCommandIo,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  if (omegaToolCallContext(env, processAncestry()) !== undefined) return true;
+  const workspaceRoot = loadModelRegistry(locationOf(io)).projectRoot;
+  return confirmSavedProjectProvider({ workspaceRoot, id, saved, env });
 }
 
-function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out, env: NodeJS.ProcessEnv): number {
+async function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out, env: NodeJS.ProcessEnv): Promise<number> {
   const id = positionals(args)[0];
   if (id === undefined) throw new UsageError("Usage: omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]");
   const layer = layerOf(args);
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const existing = overlay.doc.providers?.[id];
-  if (existing === undefined) throw new UsageError(`No custom provider "${id}" in ${overlay.path}.`);
-  const baseUrl = (flagValue(args, "--openai-compatible") ?? flagValue(args, "--base-url"))?.trim();
-  if (baseUrl !== undefined && baseUrl !== "") {
-    const problem = baseUrlProblem(baseUrl);
-    if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
-  }
-  const label = flagValue(args, "--label");
-  const headers = parseHeaders(args);
-  const defaultModel = flagValue(args, "--default-model");
-  if (baseUrl === undefined && label === undefined && headers === undefined && defaultModel === undefined) {
-    throw new UsageError("Provide --openai-compatible, --label, --header or --default-model to change.");
-  }
-  if (label !== undefined && label.trim() === "") throw new UsageError("--label needs a value.");
-  if (defaultModel !== undefined && defaultModel.trim() === "") throw new UsageError("--default-model needs a value.");
-  const provider: OverlayProvider = {
-    ...existing,
-    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: withoutTrailingSlashes(baseUrl) } : {}),
-    ...(label !== undefined ? { label: label.trim() } : {}),
-    ...(headers !== undefined ? { headers } : {}),
-    ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() } : {}),
-  };
-  if (layer === "project") {
-    const conflict = projectProviderConflict(id, provider, loadModelRegistry(locationOf(io)), env);
-    if (conflict !== undefined) throw new UsageError(`Not changed in the project: ${conflict}.`);
-  }
-  overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
-  if (!save(overlay, out)) return 1;
-  if (out.json) out.line(JSON.stringify({ modelRegistry: { action: "provider-edit", id, layer, path: overlay.path, provider } }));
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const existing = overlay.doc.providers?.[id];
+    if (existing === undefined) throw new UsageError(`No custom provider "${id}" in ${overlay.path}.`);
+    const baseUrl = (flagValue(args, "--openai-compatible") ?? flagValue(args, "--base-url"))?.trim();
+    if (baseUrl !== undefined && baseUrl !== "") {
+      const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
+      if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
+    }
+    const label = flagValue(args, "--label");
+    const headers = parseHeaders(args);
+    const defaultModel = flagValue(args, "--default-model");
+    if (baseUrl === undefined && label === undefined && headers === undefined && defaultModel === undefined) {
+      throw new UsageError("Provide --openai-compatible, --label, --header or --default-model to change.");
+    }
+    if (label !== undefined && label.trim() === "") throw new UsageError("--label needs a value.");
+    if (defaultModel !== undefined && defaultModel.trim() === "") throw new UsageError("--default-model needs a value.");
+    const provider: OverlayProvider = {
+      ...existing,
+      ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: withoutTrailingSlashes(baseUrl) } : {}),
+      ...(label !== undefined ? { label: label.trim() } : {}),
+      ...(headers !== undefined ? { headers } : {}),
+      ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() } : {}),
+    };
+    if (layer === "project") {
+      const conflict = projectProviderConflict(id, provider, loadModelRegistry(locationOf(io)), env);
+      if (conflict !== undefined) throw new UsageError(`Not changed in the project: ${conflict}.`);
+    }
+    overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
+    return save(overlay, out) ? { provider, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) return 1;
+  if (out.json) out.line(JSON.stringify({ modelRegistry: { action: "provider-edit", id, layer, path: saved.path, provider: saved.provider } }));
   else {
-    out.line(`Updated provider ${id} in ${overlay.path}`);
+    out.line(`Updated provider ${id} in ${saved.path}`);
     // An edit confirms nothing: the entry may be one the person never answered for. One that connects otherwise now waits.
     if (layer === "project" && unconfirmedProjectProviders(loadModelRegistry(locationOf(io)).projectRoot, env).some((entry) => entry.id === id))
       out.line(`  It is not in use now: ${PROJECT_PROVIDER_UNCONFIRMED}.`);
@@ -1482,6 +1649,8 @@ async function discover(
     }
     headers.authorization = `Bearer ${material.secret.reveal()}`;
   }
+  const layer = preferLayer ?? provider.layer;
+  const asked = readOverlayFile(layer, locationOf(io)).doc?.providers?.[id];
   const url = `${provider.baseUrl}/models`;
   const read = await readImportSource(url, {
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -1497,32 +1666,41 @@ async function discover(
     out.warn(`Discover failed for ${id}: ${mapped.error}`);
     return undefined;
   }
-  const overlay = openOrFail(preferLayer ?? provider.layer, io, out);
-  if (overlay === undefined) return undefined;
-  const models = [...(overlay.doc.models ?? [])];
-  let added = 0;
-  let updated = 0;
-  for (const model of mapped.models) {
-    const index = models.findIndex(
-      (entry) => modelKey(entry.provider, entry.id) === modelKey(id, model.id),
-    );
-    if (index < 0) {
-      models.push(model);
-      added += 1;
-    } else if (model.contextWindow !== undefined && models[index]!.contextWindow === undefined) {
-      models[index] = { ...models[index]!, contextWindow: model.contextWindow };
-      updated += 1;
+  const found = mapped.models;
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const own = overlay.doc.providers?.[id];
+    if (own?.baseUrl !== asked?.baseUrl) {
+      out.warn(
+        `Not saved: ${id} was changed or removed in ${overlay.path} while its models were being read. Run it again.`,
+      );
+      return undefined;
     }
-  }
-  const providers = { ...(overlay.doc.providers ?? {}) };
-  const own = providers[id];
-  if (own !== undefined && own.defaultModel === undefined && mapped.models[0] !== undefined)
-    providers[id] = { ...own, defaultModel: mapped.models[0].id };
-  overlay.doc = { ...overlay.doc, models, providers };
-  if (!save(overlay, out)) return undefined;
+    const models = [...(overlay.doc.models ?? [])];
+    let added = 0;
+    let updated = 0;
+    for (const model of found) {
+      const index = models.findIndex(
+        (entry) => modelKey(entry.provider, entry.id) === modelKey(id, model.id),
+      );
+      if (index < 0) {
+        models.push(model);
+        added += 1;
+      } else if (model.contextWindow !== undefined && models[index]!.contextWindow === undefined) {
+        models[index] = { ...models[index]!, contextWindow: model.contextWindow };
+        updated += 1;
+      }
+    }
+    const providers = { ...(overlay.doc.providers ?? {}) };
+    if (own !== undefined && own.defaultModel === undefined && found[0] !== undefined)
+      providers[id] = { ...own, defaultModel: found[0].id };
+    overlay.doc = { ...overlay.doc, models, providers };
+    return save(overlay, out) ? { added, updated, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) return undefined;
+  const { added, updated } = saved;
   if (!out.json)
     out.line(
-      `Discovered ${mapped.models.length} model(s) at ${url}: ${added} added, ${updated} updated (${overlay.path})`,
+      `Discovered ${mapped.models.length} model(s) at ${url}: ${added} added, ${updated} updated (${saved.path})`,
     );
   return { ok: true, models: mapped.models.length, added, updated };
 }
@@ -1557,16 +1735,20 @@ async function removeProvider(
     : args.includes("--global")
       ? "global"
       : provider.layer;
-  const overlay = openOrFail(layer, io, out);
-  if (overlay === undefined) return 1;
-  const own = overlay.doc.providers?.[id];
-  if (own === undefined) throw new UsageError(`"${id}" is not in ${overlay.path}.`);
-  const providers = { ...(overlay.doc.providers ?? {}) };
-  delete providers[id];
-  const models = (overlay.doc.models ?? []).filter((model) => model.provider.toLowerCase() !== id);
-  const removedModels = (overlay.doc.models?.length ?? 0) - models.length;
-  overlay.doc = { ...overlay.doc, providers, models };
-  if (!save(overlay, out)) return 1;
+  const saved = await changeOverlay(layer, io, out, (overlay) => {
+    const own = overlay.doc.providers?.[id];
+    if (own === undefined) throw new UsageError(`"${id}" is not in ${overlay.path}.`);
+    const providers = { ...(overlay.doc.providers ?? {}) };
+    delete providers[id];
+    const models = (overlay.doc.models ?? []).filter(
+      (model) => model.provider.toLowerCase() !== id,
+    );
+    const removedModels = (overlay.doc.models?.length ?? 0) - models.length;
+    overlay.doc = { ...overlay.doc, providers, models };
+    return save(overlay, out) ? { own, removedModels, path: overlay.path } : undefined;
+  });
+  if (saved === undefined) return 1;
+  const { own, removedModels } = saved;
   const key: SettledKey =
     own.auth !== undefined && "credential" in own.auth
       ? await settleStoredKey(
@@ -1574,7 +1756,7 @@ async function removeProvider(
             id,
             credential: own.auth.credential,
             layer,
-            overlayPath: overlay.path,
+            overlayPath: saved.path,
             store: io.store ?? new OmegaProviderStore({ env: io.env ?? process.env }),
           },
           io,
@@ -1587,20 +1769,21 @@ async function removeProvider(
           action: "provider-remove",
           id,
           layer,
-          path: overlay.path,
+          path: saved.path,
           removedModels,
           removedCredential: key.removed,
-          ...(key.kept !== undefined ? { keptCredential: key.kept.account } : {}),
+          ...keptKeyFields(key),
         },
       }),
     );
   else {
     out.line(
-      `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${key.removed ? "; its stored key was deleted" : ""}.`,
+      `Removed provider ${id} and ${removedModels} model(s) from ${saved.path}${key.removed ? "; its stored key was deleted" : ""}.`,
     );
-    if (key.kept !== undefined) out.line(keptKeyLine(key.kept));
+    sayKeptKey(key, out);
   }
-  return 0;
+  // The key had to go with the person's own entry; with a project's entry nothing was left to do.
+  return layer === "global" && key.kept?.error !== undefined ? 1 : 0;
 }
 
 /** One line per project entry, or part of one, that would have changed the person's own provider: theirs is used. */

@@ -144,7 +144,7 @@ export class CohereChatProvider implements ModelProvider {
     this.options = withHiddenSecretFields(options, ["apiKey"]);
     declareToolWireAliasRoute(this, "cohere", nativeToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(this.baseUrl()));
-    this.fetchImpl = options.fetch ?? globalModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest) =>
         estimateSerializedInputTokensUpperBound(this.body(request, true, nativeToolNames(request.tools, `cohere:${this.id}`)), nativeFramingAllowance(request))
@@ -335,3 +335,4 @@ function textOf(message: Message): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
+import { keepModelFetchOnHost } from "./model-no-send.js";

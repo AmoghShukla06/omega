@@ -8,7 +8,7 @@
       "packages/memory/src/backends/memory-s3-vectors-fake.ts:63-73": [{ "text": "/** Documented caps, quoted from the limits page. */", "sha": "b4ff956e44c2" }],
       "packages/memory/src/backends/memory-s3-vectors.live.test.ts:34-57": [{ "text": "const BUCKET = process.env.OMEGA_TEST_S3VECTORS_BUCKET;", "sha": "efc4e377aa8b" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:107-126": [{ "text": "export interface S3VectorsFetchClientOptions {", "sha": "c767bf6830d5" }],
-      "packages/memory/src/backends/memory-s3-vectors.ts:129-162": [{ "text": "export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions): S3VectorsTransport {", "sha": "0aed42166317" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:129-162": [{ "text": "export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions): S3VectorsTransport {", "sha": "de0a5a0fc46d" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:138-147": [{ "text": "const signed = signAwsRequestV4({", "sha": "5ad787d32d78" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:165-201": [{ "text": "export interface S3VectorsStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "e78994107e9f" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:218-220": [{ "text": "export function s3VectorsVectorKey(embedderId: string, recordId: string): string {", "sha": "048b2f4e8ad8" }],

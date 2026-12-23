@@ -247,7 +247,7 @@ export function createBraveSearchPort(options: {
     throw new Error("createBraveSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.search.brave.com/res/v1/web/search";
-  const fetchImpl: FetchLike = options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
   return {
     id: "brave-search",
     async search(query, opts) {
@@ -298,7 +298,7 @@ export function createParallelSearchPort(options: {
     throw new Error("createParallelSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.parallel.ai/v1/search";
-  const fetchImpl: FetchLike = options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
   return {
     id: "parallel-search",
     async search(query, opts) {
@@ -350,7 +350,7 @@ export function createFirecrawlSearchPort(options: {
     throw new Error("createFirecrawlSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.firecrawl.dev/v2/search";
-  const fetchImpl: FetchLike = options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
   return {
     id: "firecrawl-search",
     async search(query, opts) {
@@ -389,7 +389,7 @@ export function createExaSearchPort(options: {
     throw new Error("createExaSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.exa.ai/search";
-  const fetchImpl: FetchLike = options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
   return {
     id: "exa-search",
     async search(query, opts) {
@@ -432,7 +432,7 @@ export function createYouSearchPort(options: {
     throw new Error("createYouSearchPort: apiKey is required (web search is fail-closed).");
   }
   const endpoint = options.endpoint ?? "https://api.ydc-index.io/v1/search";
-  const fetchImpl: FetchLike = options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
+  const fetchImpl: FetchLike = sameHostFetch(options.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
   return {
     id: "you-search",
     async search(query, opts) {
@@ -1874,3 +1874,4 @@ function watchWebFetchRequest(
     reject(error);
   });
 }
+import { sameHostFetch } from "./same-host-fetch.js";

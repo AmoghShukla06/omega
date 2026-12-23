@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1975-2023`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1970-2018`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
 
 </details>
 

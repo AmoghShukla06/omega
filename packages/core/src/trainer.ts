@@ -218,7 +218,7 @@ export class OpenAiFineTuneTrainer implements OmegaTrainer {
     if (typeof options.fetch !== "function") {
       throw new Error("OpenAiFineTuneTrainer: an injected `fetch` client is required.");
     }
-    this.fetch = options.fetch;
+    this.fetch = sameHostFetch(options.fetch);
     this.apiKey = options.apiKey;
     this.baseUrl = (options.baseUrl ?? "https://api.openai.com").replace(/\/+$/, "");
     this.suffix = options.suffix;
@@ -420,3 +420,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { pathSegment } from "./path-segment.js";
+import { sameHostFetch } from "./same-host-fetch.js";

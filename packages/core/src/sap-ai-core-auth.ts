@@ -79,7 +79,7 @@ export function createSapAiCoreTokenSource(options: {
   const { clientid, clientsecret, url } = options.serviceKey;
   return createCachedAccessToken(async () => {
     const signal = nativeRequestSignal(undefined, options.timeoutMs);
-    const response = await options.fetch(`${url.replace(/\/+$/, "")}/oauth/token`, {
+    const response = await sameHostFetch(options.fetch, { keyInBody: true })(`${url.replace(/\/+$/, "")}/oauth/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientid, client_secret: clientsecret }).toString(),
@@ -120,7 +120,7 @@ export function createSapOrchestrationDeploymentLookup(options: {
   let found: Promise<string> | undefined;
   const list = async (): Promise<Response> => {
     const signal = nativeRequestSignal(undefined, options.timeoutMs);
-    return options.fetch(`${options.apiUrl}/v2/lm/deployments?scenarioId=orchestration&status=RUNNING`, {
+    return sameHostFetch(options.fetch)(`${options.apiUrl}/v2/lm/deployments?scenarioId=orchestration&status=RUNNING`, {
       method: "GET",
       headers: { authorization: `Bearer ${await options.bearer()}`, "ai-resource-group": options.resourceGroup, accept: "application/json" },
       ...(signal !== undefined ? { signal } : {})
@@ -161,3 +161,4 @@ export function createSapOrchestrationDeploymentLookup(options: {
 
 // The token endpoint's error body is screened for the client secret and secret shapes, then cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
+import { sameHostFetch } from "./same-host-fetch.js";

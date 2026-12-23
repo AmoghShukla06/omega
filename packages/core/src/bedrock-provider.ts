@@ -193,7 +193,7 @@ export class BedrockConverseProvider implements ModelProvider {
       ? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}` : undefined)));
     this.id = options.id ?? `bedrock:${options.model}`;
     declareToolWireAliasRoute(this, "bedrock", bedrockToolAliasRules);
-    this.fetchImpl = options.fetch ?? globalModelFetch();
+    this.fetchImpl = keepModelFetchOnHost(options.fetch ?? globalModelFetch());
     this.traits = bedrockModelTraits(options.model);
     this.promptCacheSupport = bedrockPromptCacheSupport(options.model);
     const caching: unknown = Object.hasOwn(this.options, "promptCaching") ? this.options.promptCaching : undefined;
@@ -556,3 +556,4 @@ function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {
 function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean): void {
   if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }
+import { keepModelFetchOnHost } from "./model-no-send.js";

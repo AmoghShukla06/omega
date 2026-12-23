@@ -932,6 +932,7 @@ describe("request paths in the source", () => {
       "encodeURIComponent",
       'https://github.com/${encoded(owner)}/${encoded(repo)}/blob/${encoded(ref ?? "HEAD")}/${encoded(path)}',
     ],
+    "sandbox-apple-tool-lookup.ts": ["/usr/bin/${name}"],
     "sdk-codegen.ts": [
       "${model.pointer}/properties/${escapeJsonPointer(fieldName)}",
       "encodeURIComponent(String",

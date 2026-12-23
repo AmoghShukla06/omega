@@ -150,7 +150,7 @@ function build(spec: Spec, options: CommonOptions & { readonly apiVersion?: stri
   const timeout = field(options, "timeoutMs") ?? 30_000;
   if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 0 || timeout > 2 ** 31 - 1) throw new RangeError("timeoutMs is outside the supported timer range");
   const extra = extraHeaders(options);
-  const customFetch = ownField(options, "fetch") as typeof fetch | undefined, send = customFetch ?? globalThis.fetch;
+  const customFetch = ownField(options, "fetch") as typeof fetch | undefined, send = customFetch ?? globalThis.fetch, onHost = sameHostFetch(((to, init) => Reflect.apply(send, customFetch ? options : globalThis, [to, init])) as typeof fetch);
   if (typeof send !== "function") throw new TypeError("Expected a fetch function");
   return { async compress(input, query) {
     checkCancellation(signal);
@@ -164,11 +164,11 @@ function build(spec: Spec, options: CommonOptions & { readonly apiVersion?: stri
     const requestSignal = nativeRequestSignal(signal, timeout);
     let failure: HostedRerankError | undefined;
     const request = async () => {
-      const response = await Reflect.apply(send, customFetch ? options : globalThis, [url, {
+      const response = await onHost(url, {
         method: "POST", headers: { ...spec.headers(apiKey), ...extra, "content-type": "application/json" },
         body: JSON.stringify(spec.body(model, query, docs.map(doc => doc.pageContent), count)),
         ...(requestSignal === undefined ? {} : { signal: requestSignal })
-      }]);
+      });
       requestSignal?.throwIfAborted();
       if (!ownField(response, "ok")) {
         const status = ownField(response, "status");
@@ -201,10 +201,10 @@ function build(spec: Spec, options: CommonOptions & { readonly apiVersion?: stri
     };
     try {
       return await cancellable(request, requestSignal);
-    } catch {
+    } catch (error) {
       checkCancellation(signal);
       if (requestSignal?.aborted) throw new DOMException("Rerank timed out", "TimeoutError");
-      throw failure ?? new HostedRerankError(provider, "request_failed");
+      throw failure ?? withRedirectReason(new HostedRerankError(provider, "request_failed"), error);
     }
   } };
 }
@@ -241,3 +241,4 @@ export function createPineconeReranker(options: PineconeRerankerOptions): Docume
     return { "x-pinecone-api-version": version };
   });
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

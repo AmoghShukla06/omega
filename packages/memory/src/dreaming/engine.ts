@@ -287,6 +287,8 @@ const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRo
 const MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.wholeStoreDreamRollback");
 const SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.memory.dreamReceiptStore.scrub");
 const LEGACY_SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.dream.scrubErasedRecord");
+const FORGET_TRIMMED_RECORDS_SYMBOL = Symbol.for("omega.memory.dreamReceiptStore.forgetTrimmed"); // called by stores/automatic-records.ts
+const UNDO_FILE_SUFFIX = ".undo.enc";
 
 function canonicalRecordSha256(record: MemoryRecord): string {
   const stableStringify = (value: unknown): string => {
@@ -470,7 +472,7 @@ function decodeDreamKeyMaterial(value: string | Uint8Array): Buffer | undefined 
 }
 
 function safeUndoFileName(dreamId: string): string {
-  return `${dreamId.replace(/[^A-Za-z0-9._-]/g, "_")}.undo.enc`;
+  return `${dreamId.replace(/[^A-Za-z0-9._-]/g, "_")}${UNDO_FILE_SUFFIX}`;
 }
 
 /** The receipt-file key: HMAC-SHA256 of a fixed purpose label under the store's data key, so it is never the data key itself. */
@@ -595,6 +597,9 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       });
     Object.defineProperty(this, SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
     Object.defineProperty(this, LEGACY_SCRUB_RECEIPT_STORE_SYMBOL, { value: scrub });
+    Object.defineProperty(this, FORGET_TRIMMED_RECORDS_SYMBOL, {
+      value: (ids: ReadonlySet<string>) => serializeReceiptFileWork(this.filePath, () => this.forgetTrimmed(ids))
+    });
   }
 
   private undoFilePath(dreamId: string): string {
@@ -731,6 +736,31 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
         }
       }
       await this.writeAll(all);
+    });
+  }
+
+  /** Take the records a store is about to trim (`automaticRecordLimit`) out of the receipts and every undo file. No erase can name them later. */
+  private async forgetTrimmed(ids: ReadonlySet<string>): Promise<void> {
+    for (const name of await undoFileNames(this.undoDir)) {
+      const dreamId = name.slice(0, -UNDO_FILE_SUFFIX.length);
+      await forgetTrimmedInFile(this.undoFilePath(dreamId), ids, {
+        read: () => this.readUndoPayload(dreamId),
+        forget: undoWithoutTrimmedRecords,
+        write: async (undo) => {
+          if (!(await this.writeUndoPayload(dreamId, undo))) await rm(this.undoFilePath(dreamId), { force: true });
+        }
+      });
+    }
+    await forgetTrimmedInFile(this.filePath, ids, {
+      read: () => this.readAll(),
+      forget: (receipts, named) => {
+        const next = receipts.map((receipt) => {
+          const undo = receipt.undo === undefined ? undefined : undoWithoutTrimmedRecords(receipt.undo, named); // a v1.0.x receipt holds its undo itself
+          return named.reduce(scrubReceiptForErasedId, undo === receipt.undo ? receipt : { ...receipt, undo: undo! });
+        });
+        return next.some((receipt, index) => receipt !== receipts[index]) ? next : receipts;
+      },
+      write: (receipts) => this.writeAll(receipts)
     });
   }
 
@@ -1099,6 +1129,82 @@ function scrubUndoSnapshotForErasedId(undo: DreamUndoSnapshot, erasedId: string)
       ? { updatedRecordAfterSha256: Object.fromEntries(Object.entries(undo.updatedRecordAfterSha256).filter(([key]) => key !== erasedId)) }
       : {})
   };
+}
+
+/**
+ * `undo` without the records the store trims. A rollback puts the whole store back only while every record is as the dream
+ * left it, which ends with the trim, so the copies of the whole store go too: what stays is what the dream itself changed,
+ * the form a dream over a large store saves in the first place. The next trims find nothing to take out.
+ */
+function undoWithoutTrimmedRecords(undo: DreamUndoSnapshot, trimmed: readonly string[]): DreamUndoSnapshot {
+  const touched = new Set([...undo.updatedRecordIds, ...undo.tombstonedRecordIds, ...undo.purgedRecordIds]);
+  const { priorBundle, priorFileBytesBase64, ...delta } = undo;
+  const wholeStore =
+    priorBundle !== undefined || priorFileBytesBase64 !== undefined || undo.priorRecords.some((record) => !touched.has(record.id));
+  const kept: DreamUndoSnapshot = wholeStore
+    ? {
+        ...delta,
+        priorRecords: undo.priorRecords.filter((record) => touched.has(record.id)),
+        priorErasedRecordIds: undo.priorErasedRecordIds ?? priorBundle?.erasedIds ?? []
+      }
+    : undo;
+  return trimmed.reduce(scrubUndoSnapshotForErasedId, kept);
+}
+
+async function undoFileNames(undoDir: string): Promise<string[]> {
+  try {
+    return (await readdir(undoDir)).filter((name) => name.endsWith(UNDO_FILE_SUFFIX));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+/**
+ * Every string in a receipt or undo file that held nothing to take out, by path, for as long as the file stays the same. A
+ * chat trims a record on most writes; without this each of them would open and read the files of the last dreams again.
+ */
+const readDreamFiles = new Map<string, { readonly stamp: string; readonly strings: ReadonlySet<string> }>();
+
+async function forgetTrimmedInFile<T extends object>(
+  file: string,
+  ids: ReadonlySet<string>,
+  on: {
+    readonly read: () => Promise<T | undefined>;
+    readonly forget: (value: T, named: readonly string[]) => T;
+    readonly write: (value: T) => Promise<unknown>;
+  }
+): Promise<void> {
+  const info = await stat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (info === undefined) return;
+  const stamp = `${info.ino}:${info.size}:${info.mtimeMs}`;
+  const known = readDreamFiles.get(file);
+  if (known?.stamp === stamp && ![...ids].some((id) => known.strings.has(id))) return;
+  const value = await on.read();
+  if (value === undefined) return;
+  const strings = collectStrings(value, new Set());
+  const next = on.forget(value, [...ids].filter((id) => strings.has(id)));
+  if (next === value) {
+    readDreamFiles.set(file, { stamp, strings });
+    return;
+  }
+  readDreamFiles.delete(file);
+  await on.write(next);
+}
+
+/** Every string and key in `value`; record ids are among them. */
+function collectStrings(value: unknown, into: Set<string>): Set<string> {
+  if (typeof value === "string") into.add(value);
+  else if (value !== null && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) {
+      into.add(key);
+      collectStrings(child, into);
+    }
+  }
+  return into;
 }
 
 function scrubReceiptForErasedId(receipt: DreamReceipt, erasedId: string): DreamReceipt {
@@ -2954,7 +3060,9 @@ export class DreamingEngine {
           erasedByDreamRecordIds,
           ...(erasedByDreamCounts !== undefined ? { erasedByDreamCounts } : {})
         };
-        if (priorBundle !== undefined || priorFileBytesBase64 !== undefined) {
+        // A record that left the store while the dream ran (trimmed or erased by another writer) must not stay in this copy.
+        const leftMeanwhile = priorRecordsFull.some((record) => !postById.has(record.id) && !touchedIds.has(record.id));
+        if (!leftMeanwhile && (priorBundle !== undefined || priorFileBytesBase64 !== undefined)) {
           const fullCandidate: DreamUndoSnapshot = {
             ...baseUndo,
             ...(priorFileBytesBase64 !== undefined ? { priorFileBytesBase64 } : {}),

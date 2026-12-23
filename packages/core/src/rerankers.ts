@@ -150,7 +150,7 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
   const url = base.replace(/\/+$/, "") + "/v2/rerank";
   const timeout = field(options, "timeoutMs") ?? 30_000;
   if (!Number.isInteger(timeout) || timeout < 0 || timeout > 2 ** 31 - 1) throw new RangeError("timeoutMs is outside the supported timer range");
-  const customFetch = ownField(options, "fetch"), send = customFetch ?? globalThis.fetch;
+  const customFetch = ownField(options, "fetch"), send = customFetch ?? globalThis.fetch, onHost = sameHostFetch(((to, init) => Reflect.apply(send, customFetch ? options : globalThis, [to, init])) as typeof fetch);
   return { async compress(input, query) {
     checkCancellation(signal);
     let docs: RetrieverDocument[];
@@ -162,11 +162,11 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
     const requestSignal = nativeRequestSignal(signal, timeout);
     let failureStatus: number | undefined;
     const request = async () => {
-      const response = await Reflect.apply(send, customFetch ? options : globalThis, [url, {
+      const response = await onHost(url, {
         method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({ model, query, documents: docs.map(doc => doc.pageContent), top_n: count }),
         ...(requestSignal === undefined ? {} : { signal: requestSignal })
-      }]);
+      });
       requestSignal?.throwIfAborted();
       if (!ownField(response, "ok")) {
         const status = ownField(response, "status");
@@ -193,10 +193,10 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
     };
     try {
       return await cancellable(request, requestSignal);
-    } catch {
+    } catch (error) {
       checkCancellation(signal);
       if (requestSignal?.aborted) throw new DOMException("Rerank timed out", "TimeoutError");
-      throw new CohereRerankError(failureStatus);
+      throw withRedirectReason(new CohereRerankError(failureStatus), error);
     }
   } };
 }
@@ -250,3 +250,4 @@ export function createLlmListwiseReranker(options: LlmListwiseRerankerOptions): 
     }
   } };
 }
+import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";

@@ -602,6 +602,12 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
   }
 
   if (sub === "switch") {
+    const policyRefusal = checkManagedProviderSwitchPolicy(target, env);
+    if (policyRefusal !== undefined) {
+      if (json) writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: policyRefusal })}\n`);
+      else writeErr(io, `${policyRefusal}\n`);
+      return 2;
+    }
     const res = switchActiveProvider(target, env);
     if (json) {
       writeOut(io, `${JSON.stringify(res, null, 2)}\n`);
@@ -667,3 +673,58 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
 function isApiKeyOnlyProvider(raw: string | undefined): boolean {
   return normalizeProviderId(raw) === "anthropic";
 }
+
+function managedLoginKindForStoredAuthMethod(
+  provider: AuthProviderId,
+  authMethod: StoredProviderCredential["authMethod"]
+): string {
+  if (provider === "future-agi") return "gateway";
+  if (authMethod === "oauth_pkce") return "oauth-browser";
+  if (authMethod === "oauth_device") return "oauth-device";
+  return "api-key";
+}
+
+/**
+ * Shared managed-policy check for provider switches (`omega auth switch` and the TUI `/auth` panel).
+ * Checks fail-closed state, passes the stored credential's login method into `checkManagedLoginPolicy`,
+ * and refuses on `models` only when the target vendor has no permitted model.
+ */
+export function checkManagedProviderSwitchPolicy(
+  target: string,
+  env: NodeJS.ProcessEnv | undefined
+): string | undefined {
+  const effectiveEnv = env ?? process.env;
+  const loaded = loadManagedSettings(effectiveEnv);
+  if (loaded.failClosed === true) {
+    return `Provider switch blocked: managed settings failed closed (${loaded.errors.join("; ") || "malformed admin file"}).`;
+  }
+  const normalizedTarget = normalizeProviderId(target);
+  const effectiveTarget = normalizedTarget ?? target;
+  const storedCred = normalizedTarget !== undefined ? loadAuthKeyring(effectiveEnv).providers[normalizedTarget] : undefined;
+  const connectAuthKind =
+    storedCred !== undefined && normalizedTarget !== undefined
+      ? managedLoginKindForStoredAuthMethod(normalizedTarget, storedCred.authMethod)
+      : undefined;
+  const method = inferActiveManagedLoginMethod({
+    backend: effectiveTarget,
+    env: effectiveEnv,
+    ...(connectAuthKind !== undefined ? { connectAuthKind } : {})
+  });
+  const orgId = effectiveEnv.OMEGA_ORG_ID?.trim();
+  const loginCheck = checkManagedLoginPolicy(loaded.settings, {
+    ...(method !== undefined ? { method } : {}),
+    provider: effectiveTarget,
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+  });
+  if (!loginCheck.allowed) return loginCheck.reason;
+  const vendor = vendorForBackend(effectiveTarget);
+  if (vendor !== undefined) {
+    const modelCheck = checkManagedProviderHasPermittedModel(loaded.settings, vendor);
+    if (!modelCheck.allowed) return modelCheck.reason;
+  }
+  return undefined;
+}
+
+// Imported last (imports are hoisted) so cited line numbers above stay put.
+import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
+import type { StoredProviderCredential } from "./keyring.js";

@@ -6,7 +6,7 @@
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { memoryFileProblem } from "../memory-file-problem.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -116,7 +116,7 @@ export async function rememberVerifiedUserFact(
    * case is the one a user most needs named: the product's own write path reported success and then
    * lost the fact.
    */
-  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked";
+  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked"; /** The memory file's own reason, when that is what refused the write. */ readonly reason?: string;
 }> {
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
@@ -137,7 +137,7 @@ export async function rememberVerifiedUserFact(
       ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}) }
       : { ok: false, content, failure: "not-durable" };
   } catch (error) {
-    return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected" };
+    const reason = memoryFileProblem(error)?.text; return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected", ...(reason !== undefined ? { reason } : {}) };
   }
 }
 

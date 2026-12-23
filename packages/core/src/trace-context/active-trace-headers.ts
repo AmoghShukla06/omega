@@ -123,9 +123,11 @@ const ORIGIN_BOUND = ["traceparent", "tracestate", "authorization", "proxy-autho
  * `fetch` for a request that may carry the active trace context. With a context and the default redirect mode it
  * follows redirects itself, as Fetch would, but a hop to another origin goes without the trace headers (and
  * without the credentials Fetch drops there). Without a context it is `fetchImpl` unchanged.
+ * A request that may carry a key, and a `download`, follow the rule of {@link sameHostFetch}.
  */
-export async function fetchKeepingTraceOnOrigin(fetchImpl: typeof fetch, url: string | URL, init: RequestInit): Promise<Response> {
-  if (activeTraceHeaders().traceparent === undefined || (init.redirect !== undefined && init.redirect !== "follow")) return fetchImpl(url, init);
+export async function fetchKeepingTraceOnOrigin(fetchImpl: typeof fetch, url: string | URL, init: RequestInit, options: SameHostFetchOptions = {}): Promise<Response> {
+  if (mayCarryKey(url, init) || !showsEveryKey(fetchImpl) || options.download !== undefined) return sameHostFetch(fetchImpl, options)(url, init);
+  if (activeTraceHeaders().traceparent === undefined || (init.redirect !== undefined && init.redirect !== "follow")) return sameHostFetch(fetchImpl)(url, init);
   let current = new URL(String(url));
   let request: RequestInit = { ...init, redirect: "manual" };
   for (let hop = 0; hop <= 20; hop += 1) {
@@ -133,13 +135,14 @@ export async function fetchKeepingTraceOnOrigin(fetchImpl: typeof fetch, url: st
     const location = response.headers.get("location");
     if (!REDIRECTS.has(response.status) || location === null) return response;
     const next = new URL(location, current);
-    const headers = new Headers(request.headers);
+    const headers = new Headers(request.headers), refused = repeatedQueryRefusal(new URL(String(url)), current, next);
     if (next.origin !== current.origin) for (const name of ORIGIN_BOUND) headers.delete(name);
     const toGet = response.status === 303 || ((response.status === 301 || response.status === 302) && (request.method ?? "GET").toUpperCase() === "POST");
     if (toGet) { headers.delete("content-type"); headers.delete("content-length"); }
     request = { ...request, headers, ...(toGet ? { method: "GET", body: null } : {}) };
-    await response.body?.cancel().catch(() => undefined);
+    await response.body?.cancel().catch(() => undefined); if (refused !== undefined) throw refused;
     current = next;
   }
   throw new TypeError("fetch failed: too many redirects");
 }
+import { mayCarryKey, repeatedQueryRefusal, sameHostFetch, showsEveryKey, type SameHostFetchOptions } from "../same-host-fetch.js";

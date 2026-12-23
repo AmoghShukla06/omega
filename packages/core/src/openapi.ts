@@ -270,7 +270,7 @@ interface RequestBodyInfo {
 interface OpenApiPreparedRequest {
 	readonly url: string;
 	readonly redactedUrl: string;
-	readonly sensitiveUrlKeys: readonly string[];
+	readonly sensitiveUrlKeys: readonly string[]; readonly authQueryKeys: readonly string[]; readonly authQueryValues: readonly string[]; // The last two: only what the security scheme put there.
 	readonly sensitiveUrlValues: readonly string[];
 	readonly init: RequestInit;
 }
@@ -580,7 +580,7 @@ function buildRequest(
 	return {
 		url: urlString,
 		redactedUrl: redactedUrlString(url, sensitiveUrlKeys),
-		sensitiveUrlKeys,
+		sensitiveUrlKeys, authQueryKeys: [...sensitiveQueryKeys], authQueryValues: sensitiveQueryParameterValues(url, [...sensitiveQueryKeys]),
 		sensitiveUrlValues: sensitiveQueryParameterValues(url, sensitiveUrlKeys),
 		init
 	};
@@ -711,7 +711,7 @@ async function fetchOpenApiResponse(
     const init = cloneRequestInitForAttempt(request.init, controller?.signal);
 
     try {
-      const response = await fetchKeepingTraceOnOrigin(context.fetchImpl, request.url, init);
+      const response = await fetchKeepingTraceOnOrigin(context.fetchImpl, request.url, init, { download: { allowed: staysPublic, keys: request.authQueryValues } });
       if (timeout !== undefined) {
         clearTimeout(timeout);
       }
@@ -1390,7 +1390,7 @@ function paginationRequestFromUrl(
 	return {
 		url: nextUrl.toString(),
 		redactedUrl: redactedUrlString(nextUrl, sensitiveUrlKeys),
-		sensitiveUrlKeys,
+		sensitiveUrlKeys, authQueryKeys: currentRequest.authQueryKeys, authQueryValues: [...currentRequest.authQueryValues, ...sensitiveQueryParameterValues(nextUrl, currentRequest.authQueryKeys)],
 		sensitiveUrlValues: [
 			...currentRequest.sensitiveUrlValues,
 			...sensitiveQueryParameterValues(nextUrl, sensitiveUrlKeys)
@@ -2224,3 +2224,4 @@ function encodePathSegment(value: string): string {
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+import { staysPublic } from "./public-url-guard.js";

@@ -174,4 +174,21 @@ describe("crash scrubbing of local paths", () => {
       expect(payload).not.toContain(secret);
     expect(payload).toContain("<repo>/node_modules/@future-agi/omega/chunks/a.mjs:1:2");
   });
+
+  it("leaves out the directory that the sandbox's socket search names, whatever its name holds, and keeps the frames", () => {
+    const refusal =
+      "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp could not be completed, so a host socket could be left reachable.";
+    for (const name of ["Acme Merger 2027/q3 plan", "文档", "café-projekt", "acme-client"]) {
+      const error = new Error(
+        `${refusal} Cause: "/tmp/${name}": the directory cannot be listed by this user, and a command could still reach a socket in it.`,
+      );
+      error.stack = `Error: ${error.message}\n    at run (/srv/app/node_modules/@omega/core/dist/sandbox.js:1:2)`;
+      const report = buildScrubbedCrashReport(error, { homeDir: "/home/alice" });
+      const sent = JSON.stringify(report);
+      for (const part of ["Acme", "Merger", "q3", "文档", "projekt", "acme-client", "Cause"])
+        expect(sent).not.toContain(part);
+      expect(report.errorMessage).toMatch(/could be left reachable\.$/);
+      expect(report.stackTrace).toMatch(/\n {4}at run /);
+    }
+  });
 });

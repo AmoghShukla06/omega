@@ -16,7 +16,7 @@
       "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "5b61a6cbe024" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
       "packages/core/src/vertex-gemini-stream.ts:206-233": [{ "text": "class VertexGeminiStreamingProvider implements ModelProvider {", "sha": "8827c72949e3" }],
-      "packages/core/src/vertex-gemini-stream.ts:235-443": [{ "text": "constructor(private readonly options: VertexGeminiStreamingProviderOptions) {", "sha": "ac1d077ec5ee" }],
+      "packages/core/src/vertex-gemini-stream.ts:235-443": [{ "text": "constructor(private readonly options: VertexGeminiStreamingProviderOptions) {", "sha": "55e2d5939292" }],
       "packages/core/src/vertex-gemini-stream.ts:419": [{ "text": "name: names.forward.get(tool.name) ?? sanitizeGeminiName(tool.name),", "sha": "d086140b638b" }],
       "packages/core/src/vertex-gemini-stream.ts:436": [{ "text": "...(named !== undefined ? { allowedFunctionNames: [names.forward.get(named) ?? sanitizeGeminiName(named)] } : {})", "sha": "be074155b1e9" }],
       "packages/core/src/vertex-gemini-stream.ts:505": [{ "text": "constructor(private readonly toolNames: ReadonlyMap<string, string>) {}", "sha": "57805cf02c5f" }],
@@ -25,7 +25,7 @@
       "packages/core/src/vertex-gemini-stream.ts:867-872": [{ "text": "case \"none\":", "sha": "60b67fe74be4" }],
       "packages/core/src/vertex-gemini-stream.ts:876-878": [{ "text": "default:", "sha": "5b7943bc1031" }],
       "packages/core/src/vertex-gemini-stream.ts:891-900": [{ "text": "return toolWireNameMaps(`vertex-gemini:${providerId}`, tools, geminiToolAliasRules, commit);", "sha": "78179baebb99" }],
-      "packages/core/src/vertex-gemini-stream.ts:96-267": [{ "text": "interface VertexGeminiStreamingProviderRouteOptions {", "sha": "cbd541bab303" }]
+      "packages/core/src/vertex-gemini-stream.ts:96-267": [{ "text": "interface VertexGeminiStreamingProviderRouteOptions {", "sha": "69698303dd3f" }]
     }
   }
 }

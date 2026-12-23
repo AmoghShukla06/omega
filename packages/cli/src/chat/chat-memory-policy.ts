@@ -7,15 +7,26 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+import { HeldMemoryFile, memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { noteChatMemoryOpened } from "../user-data-migration.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
+  // The turns and task episodes a chat writes by itself, about 200 turns: the file is sealed and rewritten as a whole on every
+  // write. Facts, standing directives and everything else someone asked to keep do not count and are never removed.
+  automaticRecordLimit: 600,
   writeGate: { blockOn: { poison: true } },
 } as const;
 
-/** Default durable store used by both line-mode chat and the TUI. */
-export function createChatMemoryStore(filePath: string): FileMemoryStore {
-  return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+/** Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too. */
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false): FileMemoryStore {
+  // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
+  const hold = memoryFileHold(filePath, env);
+  noteChatMemoryOpened(filePath, hold);
+  if (hold === undefined) return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+  return hold === "folder-not-trusted" && !readBeforeTrust
+    ? new HeldMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
+    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 
 /**

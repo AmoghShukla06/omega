@@ -131,7 +131,7 @@ async function workflowDispatchPolicyReceiptMaterializeMemory(args: string[]): P
   if (receipt === undefined) {
     throw new Error(`Workflow dispatch policy promotion receipt not found: ${receiptId}`);
   }
-  const memory = new FileMemoryStore(memoryStorePath);
+  const memory = openNamedMemoryFile(memoryStorePath);
   const result = await materializeWorkflowDispatchPolicyReceiptMemoryRecord(
     memory,
     receipt,
@@ -536,4 +536,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { writeWorkflowOutput, workflowOutputWriter } from "./workflow-output.js";
+import { writeWorkflowOutput, workflowOutputWriter } from "./workflow-output.js"; import { openNamedMemoryFile } from "./project-memory-store.js";

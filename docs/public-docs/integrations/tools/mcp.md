@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:23-34`, `packages/cli/src/mcp-command.ts:709-717`). The `add` flags are read at `packages/cli/src/mcp-command.ts:162-237`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:97-128`, `packages/cli/src/mcp-command.ts:398-403`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:24-35`, `packages/cli/src/mcp-command.ts:721-729`). The `add` flags are read at `packages/cli/src/mcp-command.ts:174-249`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:109-140`, `packages/cli/src/mcp-command.ts:410-415`).
 
 </details>
 
@@ -505,7 +505,7 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1563`, `packages/cli/src/cli-main.ts:5973`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1589`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
+The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1558`, `packages/cli/src/cli-main.ts:5952`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1584`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
 
 </details>
 

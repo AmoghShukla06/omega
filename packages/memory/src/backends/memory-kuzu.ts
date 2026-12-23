@@ -120,7 +120,7 @@ export interface KuzuFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK — one fewer dependency to audit and version. */
 export function createKuzuFetchClient(options: KuzuFetchClientOptions = {}): KuzuHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:8000").replace(/\/$/, "");
-  const doFetch = ownField(options, "fetch") ?? fetch;
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
   return {
     async cypher(query: string, params?: Record<string, unknown>): Promise<KuzuCypherResult> {
       const response = await doFetch(`${base}/cypher`, {
@@ -504,3 +504,4 @@ export class KuzuMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { sameHostFetch } from "../same-host-fetch.js";

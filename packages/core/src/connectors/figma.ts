@@ -586,7 +586,7 @@ async function exchange(settings: Settings, tool: string, request: Request, oute
   headers.Accept = "application/json";
   const body = request.body === undefined ? undefined : JSON.stringify(request.body);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const fetchImpl = settings.fetch ?? (globalThis.fetch as unknown as FigmaFetch | undefined);
+  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as FigmaFetch | undefined), { download: { allowed: staysPublic } });
   if (typeof fetchImpl !== "function") throw fail("no fetch is available.", "http_error");
   try {
     const response = await settle(Promise.resolve().then(() => fetchImpl(url, { method: request.method, headers, ...(body === undefined ? {} : { body }), signal })));
@@ -596,7 +596,7 @@ async function exchange(settings: Settings, tool: string, request: Request, oute
   } catch (error) {
     if (error instanceof FigmaToolError) throw error;
     if (signal.aborted) throw stopped();
-    throw fail("the request did not complete.", "http_error");
+    throw withRedirectReason(fail("the request did not complete.", "http_error"), error);
   }
 }
 
@@ -731,3 +731,5 @@ function imageUrl(value: unknown): string | null {
     return null;
   }
 }
+import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
+import { staysPublic } from "../public-url-guard.js";

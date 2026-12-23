@@ -1,9 +1,12 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { createOmegaSdkCodegenPlan, renderOmegaSdkCodegenFiles, type JsonObject } from "./index.js";
 
@@ -97,6 +100,57 @@ describe("generated SDK clients build", () => {
     });
     expect(compile.stdout + compile.stderr).toBe("");
     expect(compile.status).toBe(0);
+  }, 60_000);
+
+  it.skipIf(!onPath("python3"))("the Python client keeps its key on the host it was given", async () => {
+    const root = await writeGenerated(GET_ONLY, ["python"]);
+    const securitySchemes = { inQuery: { type: "apiKey", in: "query", name: "code" }, inHeader: { type: "apiKey", in: "header", name: "page" } };
+    const rootWithKey = await writeGenerated({ ...GET_ONLY, components: { securitySchemes } }, ["python"]);
+    let location = "";
+    const home: string[] = [];
+    const other: string[] = [];
+    const answering = (seen: string[]) => createServer((request, response) => {
+      seen.push(`${request.url} ${request.headers.authorization}`);
+      if (request.url!.startsWith("/tickets/1")) response.writeHead(302, { location }).end();
+      else response.writeHead(200, { "content-type": "application/json" }).end("{}");
+    });
+    const servers = [answering(home), answering(other)];
+    try {
+      await new Promise<void>((done) => servers[0]!.listen(0, "127.0.0.1", done));
+      await new Promise<void>((done) => servers[1]!.listen(0, "localhost", done));
+      const url = `http://127.0.0.1:${(servers[0]!.address() as AddressInfo).port}`;
+      const elsewhere = `http://localhost:${(servers[1]!.address() as AddressInfo).port}`;
+      const files = renderOmegaSdkCodegenFiles(createOmegaSdkCodegenPlan({ languages: ["python"], openApiDocument: GET_ONLY }));
+      const client = files.find((file) => file.content.includes("class OmegaGeneratedClient"))!;
+      const script = [
+        "import importlib.util, sys",
+        "spec = importlib.util.spec_from_file_location('generated_client', sys.argv[1])",
+        "module = importlib.util.module_from_spec(spec); sys.modules['generated_client'] = module; spec.loader.exec_module(module)",
+        "try: print(module.OmegaGeneratedClient(sys.argv[2], api_key='stub-credential').request('getTicket', path={'ticketId': '1'}, query=dict([sys.argv[3].split('=')]) if sys.argv[3] else None).status)",
+        "except RuntimeError as error: print(error)"
+      ].join("\n");
+      const call = async (query = "", from = root) => (await promisify(execFile)("python3", ["-B", "-c", script, path.join(from, client.path), url, query], { timeout: 30_000 })).stdout.trim();
+      location = "/moved";
+      expect(await call()).toBe("200");
+      expect(home).toEqual(["/tickets/1 Bearer stub-credential", "/moved Bearer stub-credential"]);
+      // A file on another host comes back, and the key stays behind; an address that repeats the query is refused.
+      location = `${elsewhere}/file?signature=for-this-file`;
+      expect(await call()).toBe("200");
+      expect(other).toEqual(["/file?signature=for-this-file undefined"]);
+      other.length = 0;
+      location = `${elsewhere}/moved?token=secret-part`;
+      const refused = `${url} redirected the request to ${elsewhere}, so it was not followed: a key or a body is only sent to the host it was set for. If the server has moved there, set that base_url.`;
+      expect(await call("api_key=secret-part")).toBe(refused);
+      // The API description says that `code` carries the key. An ordinary parameter may be repeated.
+      expect(await call("code=secret-part", rootWithKey)).toBe(refused);
+      location = `${elsewhere}/k-1/moved`;
+      expect(await call("code=k-1", rootWithKey)).toBe(refused);
+      expect(other).toEqual([]);
+      expect(await call("page=k-1", rootWithKey)).toBe("200");
+      expect(other).toEqual(["/k-1/moved undefined"]);
+    } finally {
+      for (const server of servers) { server.closeAllConnections(); server.close(); }
+    }
   }, 60_000);
 
   it.skipIf(!onPath("go"))("the Go module vets", async () => {

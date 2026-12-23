@@ -20,7 +20,7 @@ name: Regenerate pins
 # own artifact (kept 7 days) with a README.txt:
 #   regenerated-docs-outputs  docs-outputs.patch: the output-of fences that scripts/check-doc-outputs.mjs
 #                             --fix rewrote, in the pages that checker scans (setup of ci.yml's
-#                             docs-outputs job, with a longer timeout since --fix checks every page twice)
+#                             docs-outputs-part job, with a longer timeout since --fix checks every page twice)
 #   regenerated-hub-casts     hub-casts.patch: the demo.cast of each hub entry whose R15 check (the
 #                             recording matches a fresh keyless run) failed, re-recorded with omega hub
 #                             check <id> --record (setup of ci.yml's hub job); it holds only the casts that
@@ -144,7 +144,7 @@ jobs:
           git ls-files -z --others --exclude-standard -- api-reports/ | xargs -0 -r git add --intent-to-add --
           git diff --binary -- api-reports/ > "$RUNNER_TEMP/regenerated-pins/api-reports.patch"
 
-      # The generic Python reference extractor uses griffe, set up as ci.yml's verify job does. The
+      # The generic Python reference extractor uses griffe, set up as ci.yml's verify-examples job does. The
       # interpreter is only used through REFERENCE_PYTHON.
       - name: Set up Python for the API reference extractor
         id: reference-python
@@ -163,7 +163,7 @@ jobs:
           "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
           "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
 
-      # Every generator `pnpm docs:generated-check` checks (package.json; ci.yml verify job), run in write
+      # Every generator `pnpm docs:generated-check` checks (package.json; ci.yml verify-examples job), run in write
       # mode (the same command without --check), in the same order. Most read the built packages, so this
       # runs after the build, and before the citation lock, since a regenerated page can move a citation.
       # One failing generator does not stop the others; the step fails if any did. The patch excludes the
@@ -293,10 +293,10 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # The setup of ci.yml's docs-outputs job (same checkout depth, node, build, Chromium, Python 3.12 and PTY
+  # The setup of ci.yml's docs-outputs-part job (same checkout depth, node, build, Chromium, Python 3.12 and PTY
   # harness), so each output-of command prints here what it prints in that gate. Two differences: no
-  # dependency cache, as in the job above, and a longer timeout. ci.yml's job fits its setup and one run of
-  # every output-of block in 150 minutes; --fix runs every block a second time whenever it rewrote a page,
+  # dependency cache, as in the job above, and a longer timeout. ci.yml splits one run of every output-of
+  # block over five such jobs, and one run took up to 140 minutes on one machine; --fix runs every block a second time whenever it rewrote a page,
   # so the fixer step gets 240 minutes of its own and the job 300, which leaves room for the setup before
   # it and for the patch, README and upload steps after it (they still run when the fixer step times out).
   docs-outputs:
