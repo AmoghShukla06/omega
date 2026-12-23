@@ -29,8 +29,13 @@ describe("extension settings", () => {
     expect(unsafe).toEqual([]);
   });
 
-  it("covers the program the extension starts and its arguments", () => {
+  it("covers the program the extension starts, its arguments and the addresses of the bridge", () => {
     const checked = settings.filter(([, setting]) => takesFreeValue(setting)).map(([name]) => name);
-    expect(checked).toEqual(["omega.acp.command", "omega.acp.args"]);
+    expect(checked).toEqual([
+      "omega.acp.command",
+      "omega.acp.args",
+      "omega.ideBridge.host",
+      "omega.ideBridge.publicHost",
+    ]);
   });
 });

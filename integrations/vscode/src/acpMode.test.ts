@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { AcpClient } from "./acpClient.js";
 import { configuredAcpMode } from "./acpMode.js";
+import { OmegaChatViewProvider } from "./chatViewProvider.js";
+import type { OmegaDiffProvider } from "./diffProvider.js";
 import type { VsCodeApi } from "./vscode-types.js";
 
 type Values = {
@@ -8,7 +11,7 @@ type Values = {
   readonly folder?: string;
 };
 
-function modeWith(values: Values): string {
+function editorWith(values: Values): VsCodeApi {
   const workspace = {
     workspaceFolders: [{ uri: { fsPath: "/project" } }],
     getConfiguration: (_section: string, folder?: unknown) => ({
@@ -24,7 +27,33 @@ function modeWith(values: Values): string {
       }),
     }),
   };
-  return configuredAcpMode({ workspace } as unknown as VsCodeApi);
+  return { workspace, window: { showErrorMessage: vi.fn() } } as unknown as VsCodeApi;
+}
+
+function modeWith(values: Values): string {
+  return configuredAcpMode(editorWith(values));
+}
+
+/** The mode the chat panel asks the server for when the first message starts a session. */
+async function panelModeWith(values: Values): Promise<unknown> {
+  const newSession = vi.fn(async () => undefined);
+  const acp = {
+    isConnected: true,
+    currentSessionId: undefined,
+    on: () => undefined,
+    newSession,
+    prompt: async () => ({ stopReason: "end_turn" }),
+    listSessions: async () => [],
+  };
+  const panel = new OmegaChatViewProvider({
+    vscode: editorWith(values),
+    acp: acp as unknown as AcpClient,
+    diffProvider: {} as OmegaDiffProvider,
+    workspaceRoot: "/project",
+  });
+  await panel.sendPrompt("hello");
+  expect(newSession).toHaveBeenCalledTimes(1);
+  return (newSession.mock.calls[0] as unknown[] | undefined)?.[1];
 }
 
 describe("omega.acp.mode", () => {
@@ -44,6 +73,13 @@ describe("omega.acp.mode", () => {
     expect(modeWith({ user: "auto-edit", workspace: "read-only" })).toBe("read-only");
     expect(modeWith({ user: "auto-edit", folder: "read-only" })).toBe("read-only");
     expect(modeWith({ workspace: "read-only", folder: "auto-edit" })).toBe("read-only");
+  });
+
+  it("starts the chat panel's first session in the same mode", async () => {
+    expect(await panelModeWith({ workspace: "full-access" })).toBe("default");
+    expect(await panelModeWith({ folder: "full-access" })).toBe("default");
+    expect(await panelModeWith({ user: "auto-edit", workspace: "read-only" })).toBe("read-only");
+    expect(await panelModeWith({ user: "full-access" })).toBe("full-access");
   });
 
   it("uses the user's value, and default when nothing is set", () => {

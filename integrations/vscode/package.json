@@ -135,11 +135,13 @@
         "omega.ideBridge.host": {
           "type": "string",
           "default": "127.0.0.1",
+          "scope": "machine",
           "description": "Host address to bind the IDE bridge to. Keep the default for local use; remote setups can use a reachable bind address."
         },
         "omega.ideBridge.publicHost": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "description": "Hostname or IP that terminal clients should use when it differs from the bind host, such as behind SSH or a reverse proxy."
         }
       }
