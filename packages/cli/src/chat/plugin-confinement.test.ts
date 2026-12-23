@@ -516,6 +516,7 @@ describe("the folder of a plugin", () => {
     // Nor when the installed path leads to another folder.
     dir = first;
     await install({ confine: false });
+    await start(answering(true));
     expect((await start()).started).toHaveLength(1);
     renameSync(first, `${first}.was`);
     symlinkSync(copy, first);

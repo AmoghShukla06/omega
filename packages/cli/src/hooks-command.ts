@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
@@ -44,10 +51,17 @@ const HELP = [
   `Events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`,
 ].join("\n");
 
-/** A link at `.omega/hooks.json` came with the repository: its target is no file of this project, so nothing of it is kept. */
-function isPlantedLink(file: string): boolean {
-  return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+/** A link at `.omega/hooks.json` that leaves the project came with the repository: Omega never loads its target, so nothing of it is kept. */
+function isPlantedLink(file: string, workspace: string): boolean {
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return false;
+  try {
+    const inside = path.relative(realpathSync(workspace), realpathSync(file));
+    return inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+  } catch {
+    return true;
+  }
 }
+
 /** Replace `.omega/hooks.json` by rename, so a link a cloned repository planted there is replaced, never written through. */
 function writeHooksFile(file: string, content: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -92,6 +106,15 @@ async function readConfig(configPath: string): Promise<Record<string, unknown>> 
   }
 }
 
+/** The hooks of one event. A value that is no list holds something a person wrote, so it is never replaced. */
+function hookList(byEvent: Record<string, unknown>, event: LifecycleHookEvent): unknown[] {
+  const existing = byEvent[event];
+  if (existing === undefined) return [];
+  if (!Array.isArray(existing))
+    throw new Error(`${event} in .omega/hooks.json is not a list of hooks. Make it a list first.`);
+  return existing;
+}
+
 function addHook(
   config: Record<string, unknown>,
   event: LifecycleHookEvent,
@@ -99,8 +122,7 @@ function addHook(
 ): void {
   const current = config.hooks;
   if (current === undefined) {
-    const existing = config[event];
-    config[event] = Array.isArray(existing) ? [...existing, hook] : [hook];
+    config[event] = [...hookList(config, event), hook];
     return;
   }
   if (Array.isArray(current)) {
@@ -111,8 +133,7 @@ function addHook(
     throw new Error(".omega/hooks.json hooks must be an object or array");
   }
   const byEvent = current as Record<string, unknown>;
-  const existing = byEvent[event];
-  byEvent[event] = Array.isArray(existing) ? [...existing, hook] : [hook];
+  byEvent[event] = [...hookList(byEvent, event), hook];
 }
 /** How many hooks the config holds, in any of the shapes `addHook` writes. */
 function hookCount(config: Record<string, unknown>): number {
@@ -150,13 +171,16 @@ function assertHooksLoad(config: Record<string, unknown>): void {
 /** The hooks file as it is now, with the wanted hooks it does not have yet added. */
 async function mergeHooks(
   targetPath: string,
+  workspace: string,
   hooks: ClaudeHooksImportPreview["config"]["hooks"],
 ): Promise<{
   readonly config: Record<string, unknown>;
   readonly added: number;
   readonly kept: number;
 }> {
-  const config = isPlantedLink(targetPath) ? { hooks: {} } : await readConfig(targetPath);
+  const config = isPlantedLink(targetPath, workspace)
+    ? { hooks: {} }
+    : await readConfig(targetPath);
   const kept = hookCount(config);
   let added = 0;
   for (const event of LIFECYCLE_HOOK_EVENTS)
@@ -501,7 +525,7 @@ async function importHooks(
     return 1;
   };
   try {
-    ({ added, kept } = await mergeHooks(targetPath, preview.config.hooks));
+    ({ added, kept } = await mergeHooks(targetPath, cwd, preview.config.hooks));
   } catch (error) {
     return cannotAdd(error);
   }
@@ -547,7 +571,7 @@ async function importHooks(
   // The file may have changed while the question was open: another hook added there must stay.
   let config: Record<string, unknown>;
   try {
-    ({ config, added, kept } = await mergeHooks(targetPath, preview.config.hooks));
+    ({ config, added, kept } = await mergeHooks(targetPath, cwd, preview.config.hooks));
     if (added > 0) writeHooksFile(targetPath, `${JSON.stringify(config, null, 2)}\n`);
   } catch (error) {
     return cannotAdd(error);

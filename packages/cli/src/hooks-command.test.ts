@@ -416,7 +416,7 @@ describe("Claude Code hook import", () => {
 
   it("replaces a link planted at .omega/hooks.json instead of writing through it", async () => {
     const project = tempProject();
-    const outside = path.join(project, "outside.txt");
+    const outside = path.join(tempProject(), "outside.txt");
     writeFileSync(outside, "keep me\n", "utf8");
     mkdirSync(path.join(project, ".omega"), { recursive: true });
     symlinkSync(outside, path.join(project, ".omega", "hooks.json"));
@@ -441,6 +441,48 @@ describe("Claude Code hook import", () => {
       }),
     ).toBe(0);
     expect(readFileSync(outside, "utf8")).toBe("keep me\n");
+  });
+
+  it("keeps the hooks of a link that stays in the project, as those run too", async () => {
+    const dir = importWorkspace();
+    const shared = path.join(dir, "shared-hooks.json");
+    const guard = { name: "guard", command: "exit 2" };
+    writeFileSync(shared, JSON.stringify({ hooks: { PreToolUse: [guard] } }));
+    const target = path.join(dir, ".omega", "hooks.json");
+    mkdirSync(path.dirname(target), { recursive: true });
+    symlinkSync(shared, target);
+    const before = readFileSync(shared, "utf8");
+    const out = capture();
+    const code = await hooksCommand(["import", "settings.json", "--yes"], {
+      ...out.io,
+      workspace: dir,
+      ancestry: () => [],
+    });
+    expect(code, out.out() + out.err()).toBe(0);
+    expect(JSON.parse(readFileSync(target, "utf8")).hooks.PreToolUse[0]).toEqual(guard);
+    expect(out.out() + out.err()).toContain("The 1 hook already there stays.");
+    expect(readFileSync(shared, "utf8")).toBe(before);
+  });
+
+  it.each([
+    ["under hooks", { hooks: { PreToolUse: { command: "exit 2" } } }],
+    ["at the top", { PreToolUse: { command: "exit 2" } }],
+  ])("replaces no event that is not a list, %s", async (_where, config) => {
+    const dir = importWorkspace();
+    const target = path.join(dir, ".omega", "hooks.json");
+    mkdirSync(path.dirname(target), { recursive: true });
+    const text = JSON.stringify(config);
+    writeFileSync(target, text);
+    for (const args of [
+      ["import", "settings.json", "--yes"],
+      ["add", "PreToolUse", "--command", "echo"],
+    ]) {
+      const out = capture();
+      const code = await hooksCommand(args, { ...out.io, workspace: dir, ancestry: () => [] });
+      expect(code, out.out() + out.err()).toBe(1);
+      expect(out.out() + out.err()).toContain("PreToolUse in .omega/hooks.json is not a list");
+      expect(readFileSync(target, "utf8")).toBe(text);
+    }
   });
 
   it("keeps a hook that was added while the question was open", async () => {
